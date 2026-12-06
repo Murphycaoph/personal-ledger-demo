@@ -27,13 +27,41 @@ Personal Ledger 尝试把企业会计核算、辅助台账和定期报告的逻�
 Personal Ledger 将个人生活中的信息分为事实记录、会计核算和报告输出三个层次，并通过本地 CLI 为外部 AI 助手提供辅助录入入口。
 
 ```mermaid
-flowchart LR
-    AI[自己的 AI 助手] --> Draft[CLI 生成提案]
-    Draft --> Confirm[本人确认]
-    Confirm --> Post[会计内核校验过账]
-    Post --> Books[凭证与账簿]
-    Books --> Report[季度、半年度与年度报告]
-    Life[人生台账] --> Report
+flowchart TD
+    U["用户"]
+    A["用户自己的 AI 助手<br/>Codex / 其他 Agent"]
+    W["本地 Web 界面"]
+
+    U <--> A
+    U <--> W
+
+    subgraph PL["Personal Ledger · 本地账套"]
+        CLI["CLI 接口"]
+        P["结构化提案"]
+        C{"人工确认"}
+        V["程序校验与过账"]
+        L["人生台账"]
+        S["会计辅助账"]
+        E["会计内核"]
+        D[("本地 SQLite 数据库")]
+        R["个人报告体系"]
+
+        CLI --> P
+        P --> C
+        C -->|确认| V
+        C -->|补充或修正| P
+        V --> E
+        S --> E
+        E --> D
+        L --> D
+        S --> D
+        D --> R
+    end
+
+    A <--> CLI
+    W <--> L
+    W <--> S
+    W <--> R
 ```
 
 ### 1. 事实记录
