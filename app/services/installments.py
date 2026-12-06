@@ -2,7 +2,7 @@
 
 口径
 ====
-- 一笔付款凭证冲减分期债权人负债（科目 2001/2002/2302）的**借记分录**
+- 一笔付款凭证冲减分期债权人负债（信用卡 2001/消费信贷 2002/长期借款 2301–2303）的**借记分录**
   （``payment_entry_id``）可按实际本金核销一期或多期；分配金额只含本金，
   不含利息，一律正整数分。
 - 硬约束：
@@ -96,8 +96,8 @@ def create_installment_plan(
     account = session.get(Account, creditor_account_id)
     if account is None or account.ledger_id != ledger_id:
         raise ValidationError("分期债权人账户不存在")
-    if not account.code.startswith(("2001", "2002", "2302")):
-        raise ValidationError("分期必须挂在信用卡、消费信贷或车辆贷款科目")
+    if not account.code.startswith(("2001", "2002", "2301", "2302", "2303")):
+        raise ValidationError("分期必须挂在信用卡、消费信贷或长期借款负债科目")
     if not name.strip():
         raise ValidationError("分期名称不能为空")
     if total_principal_minor <= 0 or periods <= 0 or monthly_principal_minor <= 0:
