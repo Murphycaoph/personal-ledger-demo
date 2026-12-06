@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "reports/_macros.html" import report_tabs, amount, report_summary %}
+{% block title %}个人利润表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>个人利润表 <span class="badge info">旧版兼容</span></h1>
+    <p class="muted">期间收入与费用：收入取贷方净发生额，费用取借方净发生额，均排除期初类凭证；净收益 = 收入合计 − 费用合计。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">旧版报表目录</a>
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">财务报表（按期间）</a>
+  </div>
+</div>
+
+{{ report_tabs('income_statement') }}
+
+<form class="toolbar" method="get" action="{{ url_for('web.income_statement_page') }}">
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <label class="checkbox-label"><input type="checkbox" name="cumulative" value="1" {% if cumulative %}checked{% endif %}> 本年累计</label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if result %}
+{% if check %}{{ report_summary([('收入合计', check.income), ('费用合计', check.expenses), ('净收益', check.net_income)]) }}{% endif %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="个人利润表">
+<table class="grid report-table">
+  <thead>
+    <tr>
+      <th>行码</th>
+      <th>项目</th>
+      <th class="num">金额（元）</th>
+      <th>明细</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for title, group_rows in groups %}
+    <tr class="section-row"><td colspan="4">{{ title }}</td></tr>
+    {% for row in group_rows %}
+    <tr id="row-{{ row.code }}" class="report-row {{ row.kind }} level-{{ row.level }}">
+      <td class="code">{{ row.code }}</td>
+      <td class="label">{{ row.label }}</td>
+      <td class="num">{{ amount(row.amount_minor) }}</td>
+      <td class="nowrap">
+        {% if drilldown_urls.get(row.code) %}<a href="{{ drilldown_urls[row.code] }}">明细</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if check %}
+<p class="check-ok">勾稽通过：收入 {{ check.income|money }} − 费用 {{ check.expenses|money }} = 净收益 {{ check.net_income|money }}（R90 − X90 = N01）。</p>
+{% endif %}
+<p class="muted">
+  统计区间 {{ result.start_date }} 至 {{ result.end_date }}
+  {% if cumulative %}（本年累计，起点不早于建账日）{% endif %}
+  · 映射版本 v{{ result.mapping_version_id }} · 金额单位：元。
+</p>
+{% else %}
+<p class="empty-note">该区间没有可列示的利润表数据。</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}台账 {{ object.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ object.code }} {{ object.name }}</h1>
+  <p class="muted">
+    类型：
+    {% if kind %}{{ LEDGER_KIND_LABELS.get(kind, kind) }}{% else %}{{ OBJECT_TYPE_LABELS.get(object.object_type, object.object_type) }}（未建子卡）{% endif %}
+    · {{ "启用" if object.is_active else "停用" }}
+    {% if object.note %} · {{ object.note }}{% endif %}
+  </p>
+</div>
+
+<p>
+  <a class="btn secondary small" href="{{ url_for('web.ledger_list') }}">返回台账</a>
+  <a class="btn secondary small" href="{{ url_for('web.ledger_generate') }}">月度生成</a>
+  <a class="btn secondary small" href="{{ url_for('web.draft_list') }}">草稿凭证</a>
+</p>
+
+<section class="card">
+  <h2>卡片参数</h2>
+  {% if params %}
+  <dl class="meta">
+    {% for label, value in params %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="muted">没有可展示的卡片参数。</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>科目用途与已记账余额</h2>
+  {% if balance_rows %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>用途</th>
+        <th>科目</th>
+        <th class="num">借方累计</th>
+        <th class="num">贷方累计</th>
+        <th class="num">余额（正常方向）</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in balance_rows %}
+      <tr>
+        <td class="nowrap">{{ row.label }}</td>
+        <td><span class="code">{{ row.account.code }}</span> {{ row.account.name }}</td>
+        <td class="num">{{ row.debit|money }}</td>
+        <td class="num">{{ row.credit|money }}</td>
+        <td class="num"><span class="amount{{ ' negative' if row.signed < 0 else '' }}">{{ row.signed|money }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">余额按科目正常方向（资产借正、负债贷正）计算，只统计已记账分录。</p>
+  {% else %}
+  <p class="muted">该台账还没有配置科目用途，或尚无已记账分录。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}原始流水{% endblock %}
+{% block content %}
+{% set match_labels = {"external_id": "交易号一致", "external_id_conflict": "交易号冲突", "fingerprint": "整行一致", "fingerprint_changed": "字段变化", "fingerprint_ambiguous": "多候选"} %}
+<div class="page-head">
+  <h1>原始流水</h1>
+  <p class="muted">
+    {% if batch %}
+    批次 #{{ batch.id }} · {{ batch.file_name }} · {{ IMPORT_SOURCE_LABELS.get(batch.source_kind, batch.source_kind) }}
+    · {{ IMPORT_STATUS_LABELS.get(batch.status, batch.status) }}
+    {% if batch.error %} · 错误：{{ batch.error }}{% endif %}
+    {% else %}
+    全部批次流水；选择「对方科目」即可为单条流水生成草稿凭证，金额与方向取流水。
+    {% endif %}
+  </p>
+</div>
+
+<p>
+  <a class="btn secondary small" href="{{ url_for('web.import_page') }}">上传账单</a>
+  <a class="btn secondary small" href="{{ url_for('web.import_batches') }}">批次列表</a>
+</p>
+
+{% if rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="原始流水">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>日期</th>
+      <th class="num">金额（元）</th>
+      <th>对方</th>
+      <th>备注</th>
+      <th>账户</th>
+      <th>状态</th>
+      <th>生成草稿</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="nowrap">
+        {{ row.raw.transaction_date }}
+        {% if row.raw.posting_date %}<div class="muted">入账 {{ row.raw.posting_date }}</div>{% endif %}
+      </td>
+      <td class="num"><span class="amount{{ ' negative' if row.raw.signed_minor < 0 else '' }}">{{ row.raw.signed_minor|money }}</span></td>
+      <td>{{ row.raw.counterparty or "—" }}</td>
+      <td>{{ row.raw.memo or "—" }}</td>
+      <td>
+        {% if row.account %}<span class="code">{{ row.account.code }}</span> {{ row.account.name }}{% else %}—{% endif %}
+      </td>
+      <td class="nowrap">
+        {{ RAW_STATUS_LABELS.get(row.raw.status, row.raw.status) }}
+        {% if row.raw.match_status and row.raw.match_status != "new" %}
+        <div class="muted">
+          匹配：{{ match_labels.get(row.raw.match_basis, row.raw.match_basis or "—") }}{% if row.raw.matched_raw_id %} · 原行 #{{ row.raw.matched_raw_id }}{% endif %}
+        </div>
+        {% endif %}
+      </td>
+      <td>
+        {% if row.raw.status in ("new", "review") %}
+        <form method="post" action="{{ url_for('web.import_transaction_draft', transaction_id=row.raw.id) }}" class="inline-form">
+          <select name="account_id" required aria-label="对方科目">
+            <option value="">— 对方科目 —</option>
+            {% for account in accounts %}
+            <option value="{{ account.id }}">{{ account.code }} {{ account.name }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="description" maxlength="255" placeholder="摘要（可选）" aria-label="摘要">
+          <button class="btn small" type="submit">生成草稿</button>
+        </form>
+        {% else %}
+        <span class="muted">已关联</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">没有原始流水。请先上传账单。</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}项目核算辅助余额表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>项目核算辅助余额表 <span class="badge info">多维透视</span></h1>
+    <p class="muted">
+      {{ period.key }} · {{ period.actual_start_date }} 至 {{ period.end_date }}{% if period.coverage_label %} · {{ period.coverage_label }}{% endif %}；
+      只列资产、负债、净资产科目，金额按科目正常余额方向显示（资产：增加=借、减少=贷；负债/权益相反）。
+      维度列顺序固定：项目、客户、供应商。
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('reports_v2.report_home') }}">报表目录</a>
+  </div>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('life.project_balance_page') }}">
+  <label>报表区间
+    <select name="period">
+      {% for item in periods %}
+      <option value="{{ item.key }}"{% if item.key == period.key %} selected{% endif %}{% if not item.available and item.key != period.key %} disabled{% endif %}>
+        {{ item.key }} · {{ item.label }}{% if not item.available %} · {% if item.key == period.key %}核对用，不可出表：{% endif %}{{ item.disabled_reason }}{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+  <div class="pivot-dimension-group" role="group" aria-label="透视维度">
+    <span class="muted">维度</span>
+    <input type="hidden" name="dims" value="">
+    {% for column in dimension_options %}
+    <label class="checkbox-label">
+      <input type="checkbox" name="dims" value="{{ column.type_code }}"{% if column.type_code in selected_codes %} checked{% endif %}>
+      {{ column.type_name }}
+    </label>
+    {% endfor %}
+  </div>
+  <button class="btn" type="submit">应用</button>
+</form>
+<p class="muted">至少勾选一项维度；未选维度时页面只给出提示，不出表。勾选客户/供应商后追加对应列，列顺序不随勾选顺序变化。</p>
+
+{% if not period.available %}
+<p class="alert warn">该区间尚未全部关账：{{ period.disabled_reason }}。本页仍可查看核对底稿，但不可作为出表区间；关账后请重新查看。</p>
+{% endif %}
+
+{% if note %}
+<p class="empty-note">{{ note }}</p>
+{% elif report %}
+  {% if report.is_balanced %}
+  <p class="check-ok" id="pivot-check">
+    {% if report.dimensions|length == 1 and report.dimensions[0] == 'project' %}
+    勾稽通过：每个科目的项目合计（含未归项目）都等于报表科目期末余额。
+    {% else %}
+    勾稽通过：每个科目的维度组合合计（含未归行）都等于报表科目期末余额。
+    {% endif %}
+  </p>
+  {% else %}
+  <div class="alert error" id="pivot-check">
+    <strong>勾稽差异：本表不可作为正式出表依据</strong>
+    <ul>
+      {% for section in report.unbalanced_accounts %}
+      <li>
+        {{ section.code }} {{ section.name }}：
+        期初 报表 {{ section.report_opening_minor|money }} / 维度合计 {{ section.opening_minor|money }} / 差异 {{ section.opening_difference_minor|money }}；
+        本期增加 报表 {{ section.report_increase_minor|money }} / 维度合计 {{ section.increase_minor|money }} / 差异 {{ section.increase_difference_minor|money }}；
+        本期减少 报表 {{ section.report_decrease_minor|money }} / 维度合计 {{ section.decrease_minor|money }} / 差异 {{ section.decrease_difference_minor|money }}；
+        期末 报表 {{ section.report_closing_minor|money }} / 维度合计 {{ section.closing_minor|money }} / 差异 {{ section.closing_difference_minor|money }}。
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted">差异已显式列示，未静默丢弃；请检查分录维度与旧台账对象关联，修正后再正式出表。</p>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>透视结果</h2>
+      <span class="muted">维度：{% for column in report.dimension_columns %}{{ column.type_name }}{% if not loop.last %} + {% endif %}{% endfor %}</span>
+    </div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="多维透视辅助余额表">
+    <table class="grid" id="pivot-table">
+      <thead>
+        <tr>
+          <th>科目</th>
+          {% for column in report.dimension_columns %}
+          <th>{{ column.type_name }}</th>
+          {% endfor %}
+          <th class="num">期初</th>
+          <th class="num">本期增加</th>
+          <th class="num">本期减少</th>
+          <th class="num">期末</th>
+          <th>关联凭证</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for section in report.accounts %}
+          {% for row in section.rows %}
+          <tr id="pivot-{{ section.code }}-{% for value in row.dimension_values %}{{ 'unassigned' if value.is_unassigned else value.item_code }}{% if not loop.last %}-{% endif %}{% endfor %}">
+            <td>
+              <span class="code">{{ section.code }}</span> {{ section.name }}
+              <span class="tag">{{ ACCOUNT_TYPE_LABELS.get(section.type, section.type) }}</span>
+            </td>
+            {% for value in row.dimension_values %}
+            <td>
+              {% if value.is_unassigned %}
+              <span class="badge">{{ value.label }}</span>
+              {% else %}
+              {{ value.label }}
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td class="num">{{ row.opening_minor|money }}</td>
+            <td class="num">{{ row.increase_minor|money }}</td>
+            <td class="num">{{ row.decrease_minor|money }}</td>
+            <td class="num">{{ row.closing_minor|money }}</td>
+            <td>
+              {% if row.vouchers %}
+              <details>
+                <summary>{{ row.vouchers|length }} 张</summary>
+                <div class="muted">
+                  {% for voucher in row.vouchers %}
+                  <a href="{{ url_for('web.voucher_detail', voucher_id=voucher.voucher_id) }}">{{ voucher.number or ('凭证 #' ~ voucher.voucher_id) }}</a>{% if not loop.last %} · {% endif %}
+                  {% endfor %}
+                </div>
+              </details>
+              {% else %}
+              <span class="muted">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          <tr id="pivot-subtotal-{{ section.code }}">
+            <td>
+              <span class="code">{{ section.code }}</span> {{ section.name }}
+              <span class="tag">小计</span>
+            </td>
+            <td colspan="{{ report.dimension_columns|length }}" class="muted">维度组合合计（含未归行）</td>
+            <td class="num">{{ section.opening_minor|money }}</td>
+            <td class="num">{{ section.increase_minor|money }}</td>
+            <td class="num">{{ section.decrease_minor|money }}</td>
+            <td class="num">{{ section.closing_minor|money }}</td>
+            <td>
+              {% if section.is_balanced %}
+              <span class="badge matched">与报表一致</span>
+              {% else %}
+              <span class="badge variance">差异 {{ section.difference_minor|money }}</span>
+              {% endif %}
+              <div class="muted">报表期末 {{ section.report_closing_minor|money }}</div>
+            </td>
+          </tr>
+        {% else %}
+        <tr>
+          <td colspan="{{ 6 + report.dimension_columns|length }}" class="muted">该区间没有需要列示的项目余额。</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <p class="muted">
+    维度 = 分录生效维度（新表优先，缺失时回退旧台账对象关联的项目）；没有维度值的分录落在对应「未归」独立行，不静默丢弃。
+    只有资产负债表科目进入本表，损益科目在项目详情中查看。金额单位为元，库内一律整数分。
+  </p>
+{% endif %}
+{% endblock %}

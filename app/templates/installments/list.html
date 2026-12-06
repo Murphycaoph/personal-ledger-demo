@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}消费分期 · Personal Ledger{% endblock %}
+{% block content %}
+<h1>消费分期台账</h1>
+<p class="muted">剩余本金按付款分录的有效核销分配计算：付款凭证冲减债权人负债的本金逐期核销，冲销付款后自动恢复未还；期初导入的已还期次沿用期初口径，不作为新的付款凭证。</p>
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="分期计划">
+<table>
+  <thead>
+    <tr><th>计划</th><th>债权人</th><th>总本金</th><th>期数</th><th>已还/剩余</th><th>剩余本金</th><th>剩余利息</th><th>下期</th><th>状态</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr id="installment-{{ row.plan.id }}">
+      <td>{{ row.plan.name }}</td>
+      <td>{{ row.account.code }} {{ row.account.name }}</td>
+      <td class="num">{{ row.plan.total_principal_minor|money }}</td>
+      <td>{{ row.plan.periods }}</td>
+      <td>{{ row.paid_periods }} / {{ row.remaining_periods }}</td>
+      <td class="num">{{ row.remaining_principal|money }}</td>
+      <td class="num">{{ row.remaining_interest|money }}</td>
+      <td>{% if row.next %}{{ row.next.due_year }}-{{ "%02d"|format(row.next.due_month) }} 第{{ row.next.period_no }}期{% else %}—{% endif %}</td>
+      <td>{{ status_labels.get(row.status, row.status) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">暂无分期计划。可在真实试用库或后续录入页创建。</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

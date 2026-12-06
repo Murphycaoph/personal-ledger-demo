@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}账户管理{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>账户管理</h1>
+    <p class="muted">
+      种子里的示例金融账户默认停用；确认实际账户后在这里启用并改名。
+      凭证录入的科目下拉只显示「已启用且末级」的科目。
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.voucher_new') }}">凭证录入</a>
+  </div>
+</div>
+
+{% if accounts %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="账户与科目">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>编码</th>
+      <th>名称</th>
+      <th>类型</th>
+      <th>现金</th>
+      <th>脱敏标识</th>
+      <th>状态</th>
+      <th>操作</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for account in accounts %}
+    <tr>
+      <td class="code">{{ account.code }}</td>
+      <td>
+        {{ account.name }}
+        {% if account.is_placeholder %}<span class="tag">示例</span>{% endif %}
+        {% if not account.is_leaf %}<span class="tag">汇总</span>{% endif %}
+      </td>
+      <td class="nowrap">{{ ACCOUNT_TYPE_LABELS.get(account.type, account.type) }}</td>
+      <td class="nowrap">{{ "是" if account.is_cash else "否" }}</td>
+      <td class="nowrap">{{ account.masked_ref or "—" }}</td>
+      <td class="nowrap">
+        <span class="badge {{ 'open' if account.is_active else 'closed' }}">{{ "已启用" if account.is_active else "已停用" }}</span>
+      </td>
+      <td>
+        {% if account.is_active %}
+        <form method="post" action="{{ url_for('web.account_disable', account_id=account.id) }}" class="inline">
+          <button class="btn small danger" type="submit">停用</button>
+        </form>
+        {% if account.id in used_account_ids %}
+        <span class="muted small-note">有记账历史，不能停用</span>
+        {% endif %}
+        {% else %}
+        <form method="post" action="{{ url_for('web.account_enable', account_id=account.id) }}" class="inline-form">
+          <input type="text" name="name" value="{{ account.name }}" maxlength="100" placeholder="账户名称" aria-label="账户名称">
+          <input type="text" name="masked_ref" value="{{ account.masked_ref or '' }}" maxlength="40" placeholder="****1234" aria-label="脱敏标识">
+          <button class="btn small" type="submit">启用</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted">停用后该科目不再出现在录入下拉；已有记账历史的科目不允许停用。</p>
+{% else %}
+<p class="empty-note">没有需要维护的账户：所有科目都已启用，或没有示例账户。</p>
+{% endif %}
+{% endblock %}

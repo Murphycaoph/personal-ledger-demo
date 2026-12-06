@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}备份{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>备份</h1>
+  <p class="muted">备份数据库与本地附件，并按清单中的 SHA-256 逐项校验；备份默认写入 local-data/backups。</p>
+</div>
+
+<form method="post" action="{{ url_for('web.backup_page') }}" class="card">
+  <dl class="meta">
+    <div><dt>数据库</dt><dd>{{ db_path or "—" }}</dd></div>
+    <div><dt>附件目录</dt><dd>{{ attachments_dir }}</dd></div>
+    <div><dt>备份目录</dt><dd>{{ backups_dir }}</dd></div>
+  </dl>
+  <button class="btn" type="submit">创建备份</button>
+</form>
+
+<section class="card">
+  <h2>已有备份</h2>
+  {% if entries %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>备份目录</th>
+        <th>创建时间</th>
+        <th class="num">附件数</th>
+        <th>清单校验</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td class="code">{{ entry.name }}</td>
+        <td class="nowrap">{{ entry.created_label or "—" }}</td>
+        <td class="num">{{ entry.attachments }}</td>
+        <td>
+          {% if entry.problems %}
+          <span class="badge closed">校验失败</span>
+          <ul class="problem-list">
+            {% for problem in entry.problems %}<li>{{ problem }}</li>{% endfor %}
+          </ul>
+          {% else %}
+          <span class="badge open">校验通过</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">还没有备份。点击上面的「创建备份」。</p>
+  {% endif %}
+</section>
+{% endblock %}

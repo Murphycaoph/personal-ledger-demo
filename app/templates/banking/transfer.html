@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}互转与信用卡还款{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>本人互转 / 信用卡还款</h1>
+  <p class="muted">双边业务生成一张凭证：互转是「借转入账户 / 贷转出账户」，还款是「借信用卡负债 / 贷银行」。每条流水只记一次。</p>
+</div>
+
+<section class="card">
+  <h2>选择动作</h2>
+  <form method="post" action="{{ url_for('web.banking_transfer') }}">
+    <div class="form-grid">
+      <label>动作
+        <select name="action" required>
+          <option value="transfer">本人账户互转</option>
+          <option value="card_repayment">信用卡还款</option>
+        </select>
+      </label>
+      <label>转出流水（互转/还款银行侧）
+        <select name="out_raw_id">
+          <option value="">— 不选 —</option>
+          {% for row in raw_rows %}
+          <option value="{{ row.raw.id }}">{{ row.raw.transaction_date }} · {{ row.account.code if row.account else row.raw.account_id }} · {{ row.raw.signed_minor|money }} · {{ row.raw.memo or "" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>转入流水（仅互转）
+        <select name="in_raw_id">
+          <option value="">— 不选 —</option>
+          {% for row in raw_rows %}
+          <option value="{{ row.raw.id }}">{{ row.raw.transaction_date }} · {{ row.account.code if row.account else row.raw.account_id }} · {{ row.raw.signed_minor|money }} · {{ row.raw.memo or "" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>信用卡账户（仅还款）
+        <select name="card_account_id">
+          <option value="">— 不选 —</option>
+          {% for account in accounts %}
+          {% if account.code.startswith("2001") %}
+          <option value="{{ account.id }}">{{ account.code }} {{ account.name }}</option>
+          {% endif %}
+          {% endfor %}
+        </select>
+      </label>
+      <label>卡侧还款流水（可选）
+        <select name="card_raw_id">
+          <option value="">— 不选 —</option>
+          {% for row in raw_rows %}
+          <option value="{{ row.raw.id }}">{{ row.raw.transaction_date }} · {{ row.account.code if row.account else row.raw.account_id }} · {{ row.raw.signed_minor|money }} · {{ row.raw.memo or "" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="muted">互转填「转出/转入」两条；还款填「转出流水 + 信用卡账户」，卡侧流水可选。</p>
+    <button class="btn" type="submit">生成双边草稿</button>
+  </form>
+</section>
+
+<p><a class="btn secondary small" href="{{ url_for('web.banking_review') }}">返回复核队列</a></p>
+{% endblock %}

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}事项 {{ event.id }}{% endblock %}
+{% macro event_hidden() -%}
+<input type="hidden" name="return_to" value="event">
+{% for key, value in review_params.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">
+{% endfor %}
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>事项 {{ event.id }} · {{ event.event_type }}</h1>
+    <p class="muted">事项只存事实；财务结果由草稿/凭证产生。每笔已过账分录都可反查事项。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ review_url }}">返回复核队列</a>
+  </div>
+</div>
+
+<section class="card">
+  <dl class="meta">
+    <div><dt>业务域</dt><dd>{{ event.domain }}</dd></div>
+    <div><dt>业务日</dt><dd>{{ event.business_date }}</dd></div>
+    <div><dt>金额</dt><dd>{{ event.amount_minor|money }} 元（{{ event.direction }}）</dd></div>
+    <div><dt>状态</dt><dd>{{ event.status }}</dd></div>
+    <div><dt>归档</dt><dd>{{ event.archive_state }}</dd></div>
+    <div><dt>摘要</dt><dd>{{ event.description or "—" }}</dd></div>
+  </dl>
+  {% if event.status == "proposed" %}
+  <form method="post" action="{{ url_for('web.banking_confirm', event_id=event.id) }}">
+    {{ event_hidden() }}
+    <button class="btn" type="submit">确认事项</button>
+  </form>
+  {% elif event.status == "confirmed" %}
+  <form method="post" action="{{ url_for('web.banking_event_draft', event_id=event.id) }}">
+    {{ event_hidden() }}
+    <button class="btn" type="submit">生成草稿</button>
+  </form>
+  {% endif %}
+  {% if event.status == "confirmed" and links %}
+  <form method="post" action="{{ url_for('web.banking_event_post', event_id=event.id) }}" class="form-row">
+    {{ event_hidden() }}
+    {% for link in links %}
+      {% set voucher = vouchers.get(link.voucher_id) %}
+      {% if voucher and voucher.status == "draft" %}
+      <input type="hidden" name="preview_hash" value="{{ draft_hashes.get(voucher.id, '') }}">
+      {% endif %}
+    {% endfor %}
+    <label>确认语
+      <input type="text" name="confirm_text" value="确认过账" required>
+    </label>
+    <input type="hidden" name="session_ref" value="web">
+    <button class="btn" type="submit">过账</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>来源</h2>
+  {% if sources %}
+  <table class="grid">
+    <thead><tr><th>类型</th><th>流水/附件</th><th>角色</th><th class="num">分摊</th></tr></thead>
+    <tbody>
+      {% for source in sources %}
+      <tr>
+        <td>{{ "流水" if source.raw_transaction_id else "附件" }}</td>
+        <td>
+          {% if source.raw_transaction_id and raws.get(source.raw_transaction_id) %}
+            {% set raw = raws[source.raw_transaction_id] %}
+            {{ raw.transaction_date }} · {{ raw.memo or "—" }} · {{ raw.signed_minor|money }}
+          {% elif source.attachment_id %}
+            附件 #{{ source.attachment_id }}
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ source.role }}</td>
+        <td class="num">{{ source.allocated_minor|money if source.allocated_minor is not none else "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">没有来源。</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>凭证与分录</h2>
+  {% if entry_rows %}
+  <table class="grid">
+    <thead><tr><th>凭证</th><th>日期</th><th>状态</th><th>科目</th><th class="num">借方</th><th class="num">贷方</th><th>备注</th></tr></thead>
+    <tbody>
+      {% for entry, voucher in entry_rows %}
+      <tr>
+        <td><a href="{{ url_for('web.voucher_detail', voucher_id=voucher.id) }}">{{ voucher.number or "草稿" }}</a></td>
+        <td>{{ voucher.posting_date }}</td>
+        <td>{{ voucher.status }}</td>
+        <td>
+          {% set account = accounts.get(entry.account_id) %}
+          {{ account.code if account else entry.account_id }} {{ account.name if account else "" }}
+        </td>
+        <td class="num">{{ entry.debit_minor|money if entry.debit_minor else "" }}</td>
+        <td class="num">{{ entry.credit_minor|money if entry.credit_minor else "" }}</td>
+        <td>{{ entry.memo or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">还没有凭证；确认事项后生成草稿。</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>分录索引</h2>
+  {% if event_entries %}
+  <table class="grid">
+    <thead><tr><th>凭证</th><th>行</th><th>科目</th><th class="num">借方</th><th class="num">贷方</th><th>事项角色</th><th class="num">归属金额</th></tr></thead>
+    <tbody>
+      {% for link, entry, voucher, account in event_entries %}
+      <tr>
+        <td><a href="{{ url_for('web.voucher_detail', voucher_id=voucher.id) }}">{{ voucher.number }}</a></td>
+        <td>{{ entry.line_no }}</td>
+        <td>{{ account.code }} {{ account.name }}</td>
+        <td class="num">{{ entry.debit_minor|money if entry.debit_minor else "" }}</td>
+        <td class="num">{{ entry.credit_minor|money if entry.credit_minor else "" }}</td>
+        <td>{{ link.role }}</td>
+        <td class="num">{{ link.amount_minor|money if link.amount_minor is not none else "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">过账后生成分录索引。</p>{% endif %}
+</section>
+
+<p><a class="btn secondary small" href="{{ review_url }}">返回复核队列</a></p>
+{% endblock %}

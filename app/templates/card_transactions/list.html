@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}信用卡流水账 · Personal Ledger{% endblock %}
+{% block content %}
+<h1>信用卡流水账</h1>
+<p class="muted">逐笔明细只在本辅助账；总账按月末汇总计提。未出账等下一期账单 PDF 再匹配、标记已出账。</p>
+{% for currency, statuses in summary.items() %}
+<p class="muted">{{ currency }}：
+  {% for status, item in statuses.items() %}{{ status }} {{ item.count }} 笔 / {{ item.total_minor|money }}　{% endfor %}
+</p>
+{% endfor %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="信用卡明细">
+<table>
+  <thead>
+    <tr><th>日期</th><th>商户</th><th>金额</th><th>币种/原币</th><th>分类</th><th>账单状态</th><th>账单期</th><th>说明</th></tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.transaction_date }}</td>
+      <td>{{ item.merchant }}</td>
+      <td class="num">{{ item.signed_minor|money }}</td>
+      <td>{{ item.currency }}{% if item.original_amount_minor is not none %} / {{ item.original_amount_minor|money }}{% endif %}</td>
+      <td>{{ item.category or '—' }}</td>
+      <td>{{ item.statement_status }}</td>
+      <td>{{ item.statement_period or '—' }}</td>
+      <td>{{ item.source_note or '' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">暂无信用卡流水。</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

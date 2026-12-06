@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}新建房租合同{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>新建房租合同</h1>
+  <p class="muted">保存后按条款生成义务计划；合同文件可在详情页挂链（文件区在后续小批接入）。</p>
+</div>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form method="post" action="{{ url_for('web.rent_contract_new') }}">
+  <section class="card">
+    <div class="form-grid">
+      <label>合同名称 <input type="text" name="title" value="{{ form.title }}" maxlength="200" required></label>
+      <label>标的地址 <input type="text" name="property_address" value="{{ form.property_address }}" maxlength="300" required></label>
+      <label>出租方 <input type="text" name="counterparty" value="{{ form.counterparty }}" maxlength="100"></label>
+      <label>月租金（元） <input type="text" name="monthly_rent" value="{{ form.monthly_rent }}" inputmode="decimal" required></label>
+      <label>押金（元） <input type="text" name="deposit" value="{{ form.deposit }}" inputmode="decimal"></label>
+      <label>付款周期
+        <select name="payment_cycle">
+          {% for value, label in [("monthly","月付"),("quarterly","季付"),("semi_annual","半年付"),("annual","年付")] %}
+          <option value="{{ value }}" {{ "selected" if form.payment_cycle == value else "" }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>应付日（1–31） <input type="number" name="due_day" value="{{ form.due_day }}" min="1" max="31" required></label>
+      <label>开始日 <input type="date" name="start_date" value="{{ form.start_date }}" required></label>
+      <label>结束日 <input type="date" name="end_date" value="{{ form.end_date }}" required></label>
+      <label>租期月数（可选，跨月起始时填） <input type="number" name="term_months" value="{{ form.term_months }}" min="1" max="120"></label>
+      <label class="checkbox"><input type="checkbox" name="includes_property_fee" {{ "checked" if form.includes_property_fee else "" }}> 含物业费</label>
+      <label>物业费/月（元） <input type="text" name="property_fee" value="{{ form.property_fee }}" inputmode="decimal"></label>
+      <label>递增/免租说明 <input type="text" name="escalation_note" value="{{ form.escalation_note }}" maxlength="255"></label>
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit">保存并生成义务计划</button>
+      <a class="btn secondary" href="{{ url_for('web.rent_contract_list') }}">返回</a>
+    </div>
+  </section>
+</form>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}房租台账{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>房租台账</h1>
+  <p class="muted">合同条款生成义务计划；每月按权责发生制计提，付款与流水在银行工作台匹配。计划不等于余额。</p>
+</div>
+<div class="toolbar">
+  <a class="btn" href="{{ url_for('web.rent_contract_new') }}">新建房租合同</a>
+  <a class="btn secondary" href="{{ url_for('web.banking_page') }}">银行工作台</a>
+</div>
+
+{% if rows %}
+<table class="grid">
+  <thead>
+    <tr>
+      <th>合同</th>
+      <th>标的</th>
+      <th>租期</th>
+      <th class="num">月租</th>
+      <th class="num">押金</th>
+      <th>付款周期</th>
+      <th>义务计划</th>
+      <th>状态</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><a href="{{ url_for('web.rent_contract_detail', contract_id=row.contract.id) }}">{{ row.contract.title }}</a></td>
+      <td>{{ row.terms.property_address if row.terms else "—" }}</td>
+      <td class="nowrap">{{ row.contract.start_date }} ~ {{ row.contract.end_date or "—" }}</td>
+      <td class="num">{{ row.terms.monthly_rent_minor|money if row.terms else "—" }}</td>
+      <td class="num">{{ row.terms.deposit_minor|money if row.terms else "—" }}</td>
+      <td>{{ row.terms.payment_cycle if row.terms else "—" }}</td>
+      <td>{{ row.rent_count }} 期租金 + {{ row.schedule_count - row.rent_count }} 期其他</td>
+      <td>{{ row.contract.status }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">还没有房租合同。新建后会自动生成每期租金与押金计划。</p>
+{% endif %}
+{% endblock %}

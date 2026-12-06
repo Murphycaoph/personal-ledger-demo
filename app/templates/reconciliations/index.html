@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}账户对账{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>账户对账</h1>
+  <p class="muted">按账户与月份比较账单余额与账面余额；差异 = 账单 − 账面，金额按账户正常方向（资产借正、负债贷正）。</p>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.reconciliation_page') }}">
+  <label>年份 <input type="number" name="year" value="{{ year }}" min="2000" max="9999" required></label>
+  <label>月份 <input type="number" name="month" value="{{ month }}" min="1" max="12" required></label>
+  <button class="btn" type="submit">查看</button>
+</form>
+
+<section class="card">
+  <h2>新增 / 更新对账</h2>
+  <form method="post" action="{{ url_for('web.reconciliation_page') }}">
+    <div class="form-grid">
+      <label>账户
+        <select name="account_id" required>
+          <option value="">— 选择账户 —</option>
+          {% for account in accounts %}
+          <option value="{{ account.id }}">{{ account.code }} {{ account.name }}{% if account.is_cash %}（现金）{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>年份 <input type="number" name="year" value="{{ year }}" min="2000" max="9999" required></label>
+      <label>月份 <input type="number" name="month" value="{{ month }}" min="1" max="12" required></label>
+      <label>账单余额（元） <input type="text" name="statement_balance" inputmode="decimal" placeholder="如 2800.00" required></label>
+      <label>账单期初（元，可选） <input type="text" name="statement_opening" inputmode="decimal" placeholder="用于校验 期初+流水=期末"></label>
+      <label>账单起始日（可选） <input type="date" name="start_date"></label>
+      <label>账单结束日（可选） <input type="date" name="end_date"></label>
+      <label>备注 <input type="text" name="note" maxlength="255" placeholder="可选"></label>
+    </div>
+    <button class="btn" type="submit">保存对账</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>对账结果（{{ year }} 年 {{ month }} 月）</h2>
+  {% if rows %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>账户</th>
+        <th>账单区间</th>
+        <th class="num">账单期末</th>
+        <th class="num">账单期初</th>
+        <th class="num">流水净额</th>
+        <th class="num">已过账</th>
+        <th class="num">在途</th>
+        <th class="num">账面余额</th>
+        <th class="num">差异</th>
+        <th>状态</th>
+        <th>备注</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>
+          {% if row.account %}<span class="code">{{ row.account.code }}</span> {{ row.account.name }}{% else %}—{% endif %}
+        </td>
+        <td class="nowrap">
+          {% if row.reconciliation.start_date %}
+            {{ row.reconciliation.start_date }} ~ {{ row.reconciliation.end_date }}
+          {% else %}
+            {{ row.reconciliation.year }}-{{ "%02d"|format(row.reconciliation.month) }}
+          {% endif %}
+        </td>
+        <td class="num">{{ row.reconciliation.statement_balance_minor|money }}</td>
+        <td class="num">{{ row.reconciliation.statement_opening_minor|money if row.reconciliation.statement_opening_minor is not none else "—" }}</td>
+        <td class="num">{{ row.reconciliation.raw_net_minor|money }}</td>
+        <td class="num">{{ row.reconciliation.posted_net_minor|money }}</td>
+        <td class="num">{{ row.reconciliation.in_transit_minor|money }}</td>
+        <td class="num">{{ row.reconciliation.book_balance_minor|money }}</td>
+        <td class="num">
+          <span class="amount{{ ' negative' if row.reconciliation.difference_minor < 0 else '' }}">{{ row.reconciliation.difference_minor|money }}</span>
+        </td>
+        <td class="nowrap">
+          <span class="badge {{ 'open' if row.reconciliation.status == 'matched' else 'closed' }}">{{ RECONCILIATION_STATUS_LABELS.get(row.reconciliation.status, row.reconciliation.status) }}</span>
+        </td>
+        <td>{{ row.reconciliation.note or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">该月还没有对账记录。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,3 @@
+# 迁移脚本目录（Alembic revisions）。
+
+提交前请确认 `python -m alembic upgrade head` 在空库上能跑通。

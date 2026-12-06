@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}草稿凭证{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>草稿凭证</h1>
+  <p class="muted">草稿不进入报表与现金流；勾选后批量过账，任一失败整批回滚，失败原因会显示在本页。</p>
+</div>
+
+<div class="toolbar">
+  <a class="btn secondary small" href="{{ url_for('web.ledger_generate') }}">月度生成</a>
+  <a class="btn secondary small" href="{{ url_for('web.import_batches') }}">导入批次</a>
+  <a class="btn secondary small" href="{{ url_for('web.journal_list') }}">序时账</a>
+</div>
+
+{% if rows %}
+<form id="draft-post-form" method="post" action="{{ url_for('web.draft_post') }}"></form>
+<table class="grid">
+    <thead>
+      <tr>
+        <th><input type="checkbox" id="check-all" aria-label="全选"> 全选</th>
+        <th>记账日期</th>
+        <th>类型</th>
+        <th>摘要</th>
+        <th>分录</th>
+        <th class="num">金额（元）</th>
+        <th>来源</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><input type="checkbox" name="ids" value="{{ row.voucher.id }}" form="draft-post-form" aria-label="选择草稿 {{ row.voucher.id }}"></td>
+        <td class="nowrap">{{ row.voucher.posting_date }}</td>
+        <td class="nowrap">{{ VOUCHER_KIND_LABELS.get(row.voucher.kind, row.voucher.kind) }}</td>
+        <td>{{ row.voucher.description or "—" }}</td>
+        <td>
+          {% for line in row.lines %}
+          <div>
+            <span class="code">{{ line.account.code if line.account else "?" }}</span>
+            {{ line.account.name if line.account else "" }} ·
+            {% if line.entry.debit_minor %}借 {{ line.entry.debit_minor|money }}{% else %}贷 {{ line.entry.credit_minor|money }}{% endif %}
+          </div>
+          {% endfor %}
+        </td>
+        <td class="num">{{ row.amount|money }}</td>
+        <td class="nowrap">
+          {% if row.generated %}<span class="tag">生成</span>{% else %}<span class="tag">手工/导入</span>{% endif %}
+        </td>
+        <td class="nowrap">
+          <a class="btn secondary small" href="{{ url_for('web.draft_edit', voucher_id=row.voucher.id) }}">编辑</a>
+          <form method="post" action="{{ url_for('web.draft_discard', voucher_id=row.voucher.id) }}" class="inline-form">
+            <button class="btn secondary small" type="submit">废弃</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="form-actions">
+    <button class="btn" type="submit" form="draft-post-form">批量过账所选草稿</button>
+  </div>
+<script>
+  document.getElementById('check-all').addEventListener('change', function () {
+    var checked = this.checked;
+    document.querySelectorAll('input[name="ids"]').forEach(function (box) {
+      box.checked = checked;
+    });
+  });
+</script>
+{% else %}
+<p class="muted">没有待过账的草稿凭证。</p>
+{% endif %}
+{% endblock %}

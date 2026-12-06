@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}导入批次{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>导入批次</h1>
+  <p class="muted">解析失败的批次会保留错误原因，可用同一文件重试；重复文件不会再建批次。</p>
+</div>
+
+<p>
+  <a class="btn secondary small" href="{{ url_for('web.import_page') }}">上传账单</a>
+  <a class="btn secondary small" href="{{ url_for('web.import_transactions') }}">全部原始流水</a>
+</p>
+
+{% if rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="导入批次">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>批次</th>
+      <th>文件</th>
+      <th>账户</th>
+      <th>类型</th>
+      <th class="num">行数</th>
+      <th class="num">新增</th>
+      <th class="num">重复</th>
+      <th class="num">待复核</th>
+      <th>状态</th>
+      <th>错误</th>
+      <th>流水</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="nowrap">#{{ row.batch.id }}</td>
+      <td>{{ row.batch.file_name }}</td>
+      <td>
+        {% if row.account %}<span class="code">{{ row.account.code }}</span> {{ row.account.name }}{% else %}—{% endif %}
+      </td>
+      <td class="nowrap">{{ IMPORT_SOURCE_LABELS.get(row.batch.source_kind, row.batch.source_kind) }}</td>
+      <td class="num">{{ row.batch.row_count }}</td>
+      <td class="num">{{ row.batch.new_count }}</td>
+      <td class="num">{{ row.batch.duplicate_count }}</td>
+      <td class="num">{{ row.batch.review_count }}</td>
+      <td class="nowrap">
+        <span class="badge {{ 'open' if row.batch.status in ('parsed', 'posted') else 'closed' }}">{{ IMPORT_STATUS_LABELS.get(row.batch.status, row.batch.status) }}</span>
+      </td>
+      <td>{{ row.batch.error or "" }}</td>
+      <td class="nowrap">
+        <a href="{{ url_for('web.import_transactions', batch_id=row.batch.id) }}">查看流水</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">还没有导入批次。请先上传银行或信用卡 CSV。</p>
+{% endif %}
+{% endblock %}

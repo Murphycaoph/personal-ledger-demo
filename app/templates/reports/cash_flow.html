@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "reports/_macros.html" import report_tabs, amount, report_summary %}
+{% block title %}现金流量表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>现金流量表 <span class="badge info">旧版兼容</span></h1>
+    <p class="muted">直接法：日常 / 投资 / 筹资三类活动 + 待分类。期初类凭证不产生现金流；生活支出按性质子项用原生折叠展示，展开不改变取数。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">旧版报表目录</a>
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">财务报表（按期间）</a>
+  </div>
+</div>
+
+{{ report_tabs('cash_flow') }}
+
+<form class="toolbar" method="get" action="{{ url_for('web.cash_flow_page') }}">
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if result and result.unclassified_count %}
+<div class="alert warn">
+  本期还有 {{ result.unclassified_count }} 笔现金分录待分类（净额 {{ result.amount('UNCLS')|money }} 元）。
+  待分类不计入三类活动小计，但计入现金净变动；关账前必须补齐分类。
+</div>
+{% endif %}
+
+{% if pending %}
+<section class="card">
+  <h2>待分类分录</h2>
+  <p class="muted">在凭证详情页选择现金流项目并保存；全部补齐后即可重试关账。</p>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>日期</th>
+        <th>凭证</th>
+        <th class="num">金额（元）</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in pending %}
+      <tr>
+        <td>{{ item.posting_date }}</td>
+        <td>
+          <a href="{{ url_for('web.voucher_detail', voucher_id=item.voucher_id) }}">{{ item.number or "未编号" }}</a>
+        </td>
+        <td class="num">{{ item.amount_minor|money }}</td>
+        <td><a href="{{ url_for('web.voucher_detail', voucher_id=item.voucher_id) }}">去分类</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if result %}
+{% if check %}{{ report_summary([('期初现金', check.opening), ('现金净变动', check.net), ('期末现金', check.closing)]) }}{% endif %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="现金流量表">
+<table class="grid report-table">
+  <thead>
+    <tr>
+      <th>项目</th>
+      <th class="num">金额（元）</th>
+      <th>明细</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for title, group_rows in groups %}
+    <tr class="section-row"><td colspan="3">{{ title }}</td></tr>
+    {% for row in group_rows %}
+      {% if row.code in children %}
+      <tr id="row-{{ row.code }}" class="report-row {{ row.kind }} level-1 cf-parent">
+        <td colspan="3">
+          <details class="cf-details">
+            <summary>
+              <span class="code">{{ row.code }}</span>
+              <span class="label">{{ row.label }}</span>
+              <span class="num summary-amount">{{ amount(row.amount_minor) }}</span>
+              <span class="expand-hint">展开 {{ children[row.code]|length }} 项性质明细</span>
+            </summary>
+            <table class="grid inner-table">
+              <thead>
+                <tr>
+                  <th>行码</th>
+                  <th>性质</th>
+                  <th class="num">金额（元）</th>
+                  <th>明细</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for child in children[row.code] %}
+                <tr id="cf-row-{{ child.code }}" class="report-row {{ child.kind }} level-2">
+                  <td class="code">{{ child.code }}</td>
+                  <td>{{ child.label }}</td>
+                  <td class="num">{{ amount(child.amount_minor) }}</td>
+                  <td class="nowrap">
+                    {% if drilldown_urls.get(child.code) %}<a href="{{ drilldown_urls[child.code] }}">明细</a>{% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <p class="muted inner-note">子项合计 = {{ row.code }} 行金额 {{ row.amount_minor|money }} 元（服务层已校验）。</p>
+          </details>
+        </td>
+      </tr>
+      {% else %}
+      <tr id="row-{{ row.code }}" class="report-row {{ row.kind }} level-{{ row.level }}">
+        <td><span class="code">{{ row.code }}</span> <span class="label">{{ row.label }}</span></td>
+        <td class="num">{{ amount(row.amount_minor) }}</td>
+        <td class="nowrap">
+          {% if drilldown_urls.get(row.code) %}<a href="{{ drilldown_urls[row.code] }}">明细</a>{% endif %}
+        </td>
+      </tr>
+      {% endif %}
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if check %}
+<p class="check-ok">
+  勾稽通过：日常 {{ check.daily|money }} + 投资 {{ check.investing|money }} + 筹资 {{ check.financing|money }} + 待分类 = 现金净变动 {{ check.net|money }}；
+  期初现金 {{ check.opening|money }} + 净变动 {{ check.net|money }} = 期末现金 {{ check.closing|money }}。
+</p>
+{% endif %}
+<p class="muted">统计区间 {{ result.start_date }} 至 {{ result.end_date }} · 金额单位：元。</p>
+{% else %}
+<p class="empty-note">该区间没有可列示的现金流量表数据。</p>
+{% endif %}
+{% endblock %}

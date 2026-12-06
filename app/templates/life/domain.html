@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ life_ledger.name }} · 人生台账{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ life_ledger.name }}</h1>
+    <p class="muted">
+      {{ life_ledger.domain }} · {{ kind_label }}
+      {% if is_default %} · 默认领域{% endif %}
+      {% if not life_ledger.active %} · 已停用{% endif %} · 共 {{ records_count }} 条记录
+    </p>
+  </div>
+  <a class="btn secondary" href="{{ url_for('life.life_index') }}">返回人生台账</a>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>事项记录</h2>
+    <span class="muted">从 1 月到 12 月，按事项发生日期累计。</span>
+  </div>
+  {% if available_years %}
+  <form method="get" class="toolbar">
+    <label for="life-year">年份</label>
+    <select id="life-year" name="year">
+      {% for year in available_years %}
+      <option value="{{ year }}"{% if year == selected_year %} selected{% endif %}>{{ year }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn secondary">查看</button>
+  </form>
+  {% endif %}
+  {% if timeline %}
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="{{ life_ledger.name }}事项时间线">
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>日期</th>
+        <th>标题</th>
+        <th>类型</th>
+        <th>叙述摘要</th>
+        <th class="num">金额</th>
+        <th>关联凭证 / 对象</th>
+      </tr>
+    </thead>
+    {% for month, items in timeline_months %}
+    <tbody>
+      <tr id="life-month-{{ month }}"><th colspan="6" scope="rowgroup">{{ month }} · {{ items|length }} 条</th></tr>
+      {% if not items %}<tr><td colspan="6" class="muted">本月无事项</td></tr>{% endif %}
+      {% for item in items %}
+      {% set record = item.record %}
+      <tr id="life-record-{{ record.id }}">
+        <td class="nowrap">{{ record.occurred_on }}</td>
+        <td>
+          {{ record.title }}
+          {% if record.privacy == "shareable" %}<span class="badge info">可分享</span>{% endif %}
+        </td>
+        <td>{{ record.category or "—" }}</td>
+        <td>
+          {% if record.narrative %}{{ record.narrative|truncate(80, true, "…") }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td class="num">
+          {% if record.amount_minor is not none %}{{ record.amount_minor|money }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          {% if item.voucher %}
+          <a href="{{ url_for('web.voucher_detail', voucher_id=item.voucher.id) }}">凭证 {{ item.voucher.number or item.voucher.id }}</a>
+          {% endif %}
+          {% if item.voucher and item.ledger_object %} · {% endif %}
+          {% if item.ledger_object %}
+          <a href="{{ url_for('web.ledger_detail', object_id=item.ledger_object.id) }}">{{ item.ledger_object.code }} {{ item.ledger_object.name }}</a>
+          {% endif %}
+          {% if not item.voucher and not item.ledger_object %}<span class="muted">—</span>{% endif %}
+          {% if item.attachment_count %}<span class="tag">{{ item.attachment_count }} 个附件</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="empty-note">
+    {% if is_default %}
+    该领域还没有事项记录。默认领域目录始终显示；以后在对话中写入记录后，时间线会出现在这里。
+    {% else %}
+    该领域还没有事项记录。
+    {% endif %}
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

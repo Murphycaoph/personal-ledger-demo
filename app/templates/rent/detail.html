@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}房租合同 {{ contract.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ contract.title }}</h1>
+    <p class="muted">
+      {% if terms and terms.property_address %}{{ terms.property_address }} · {% endif %}
+      {% if contract.counterparty %}{{ contract.counterparty }} · {% endif %}
+      {{ contract.start_date }} 至 {{ contract.end_date or "未设终止日" }}
+    </p>
+  </div>
+  <div class="page-actions">
+    {% if contract.status == 'active' %}<span class="badge matched">履行中</span>{% endif %}
+    <a class="btn secondary" href="{{ url_for('web.rent_contract_list') }}">返回房租台账</a>
+  </div>
+</div>
+
+<section class="stat-grid">
+  <div class="stat"><span>合同总额</span><strong>{{ summary.planned|money }}</strong></div>
+  <div class="stat"><span>已计提</span><strong>{{ summary.accrued|money }}</strong></div>
+  <div class="stat"><span>已付款</span><strong>{{ summary.paid|money }}</strong></div>
+  <div class="stat"><span>预付余额</span><strong>{{ summary.prepaid|money }}</strong></div>
+  <div class="stat"><span>应付余额</span><strong>{{ summary.payable|money }}</strong></div>
+  <div class="stat"><span>下次应付</span><strong>{{ summary.next_due or "—" }}</strong></div>
+</section>
+
+<div class="rent-detail-grid">
+<section class="card">
+  <h2>条款</h2>
+  {% if terms %}
+  <dl class="meta">
+    <div><dt>月租</dt><dd>{{ terms.monthly_rent_minor|money }} 元</dd></div>
+    <div><dt>押金</dt><dd>{{ terms.deposit_minor|money }} 元</dd></div>
+    <div><dt>付款周期</dt><dd>{{ terms.payment_cycle }}</dd></div>
+    <div><dt>应付日</dt><dd>{{ terms.due_day }}</dd></div>
+    <div><dt>物业费</dt><dd>{{ terms.property_fee_minor|money }} 元/月{% if terms.includes_property_fee %}（已含）{% endif %}</dd></div>
+    <div><dt>说明</dt><dd>{{ terms.escalation_note or "—" }}</dd></div>
+  </dl>
+  {% else %}<p class="muted">缺少房租条款。</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>合同文件</h2>
+  {% if files %}
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>文件名</th><th>用途</th><th>SHA-256</th></tr></thead>
+    <tbody>
+      {% for item in files %}
+      <tr>
+        <td><a href="{{ url_for('web.attachment_download', attachment_id=item.attachment.id) }}">{{ item.attachment.file_name }}</a></td>
+        <td>{{ item.link.role }}</td>
+        <td class="code">{{ item.attachment.sha256[:16] }}…</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">还没有合同文件。</p>{% endif %}
+  <details class="record-actions">
+    <summary>补充合同文件</summary>
+    <form method="post" action="{{ url_for('web.rent_contract_file_upload', contract_id=contract.id) }}" enctype="multipart/form-data" class="form-row">
+      <input type="file" name="file" aria-label="合同文件" required>
+      <button class="btn secondary" type="submit">上传归档</button>
+    </form>
+  </details>
+</section>
+</div>
+
+<section class="card">
+  <h2>义务计划</h2>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>类型</th><th>服务期间</th><th>应付日</th><th class="num">计划</th><th class="num">已提</th><th class="num">已付</th><th class="num">差额</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for item in progress %}
+      {% set schedule = item.schedule %}
+      <tr>
+        <td>{{ schedule.kind }}</td>
+        <td class="nowrap">{{ schedule.period_start or "—" }} ~ {{ schedule.period_end or "—" }}</td>
+        <td>{{ schedule.due_date }}</td>
+        <td class="num">{{ schedule.amount_minor|money }}</td>
+        <td class="num">{{ item.accrued_minor|money }}</td>
+        <td class="num">{{ item.paid_minor|money }}</td>
+        <td class="num">{{ (schedule.amount_minor - item.accrued_minor)|money }}</td>
+        <td>{{ schedule.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <details class="record-actions">
+  <summary>手工生成月度计提草稿</summary>
+  <form method="post" action="{{ url_for('web.rent_accrue', contract_id=contract.id) }}" class="form-row">
+    <label>年份 <input type="number" name="year" value="{{ today.year }}" min="2000" max="9999" required></label>
+    <label>月份 <input type="number" name="month" value="{{ today.month }}" min="1" max="12" required></label>
+    <button class="btn" type="submit">生成计提草稿</button>
+  </form>
+  </details>
+</section>
+
+<section class="card">
+  <h2>事项</h2>
+  {% if events %}
+  <table class="grid">
+    <thead><tr><th>日期</th><th>类型</th><th class="num">金额</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>{{ event.business_date }}</td>
+        <td>{{ event.event_type }}</td>
+        <td class="num">{{ event.amount_minor|money }}</td>
+        <td>{{ event.status }}</td>
+        <td><a href="{{ url_for('web.banking_event', event_id=event.id) }}">查看</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">还没有计提或付款事项。</p>{% endif %}
+</section>
+
+{% endblock %}

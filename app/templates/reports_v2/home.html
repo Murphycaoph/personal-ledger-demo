@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}财务报表{% endblock %}
+{% block content %}
+{% set card_target = 'open' if open_month_selected else (selected_period.key if selected_period and selected_period.available else none) %}
+<div class="page-head">
+  <div>
+    <h1>财务报表{% if open_month_selected %} <span class="badge open">未结账</span>{% endif %}</h1>
+    {% if open_month_selected %}
+    <p class="muted">当前开放月只出本月报：仅含已过账凭证，{{ open_month.data_cutoff_label }}；不做环比与变动分析，也不做 AI 分析。关账后自动转入正式 19 区间。</p>
+    {% else %}
+    <p class="muted">19 个固定区间，只允许全部月份已关账的区间。资产负债表列期初（上期期末）/ 期末，利润表、现金流量表与净资产变动表按环比列本期 / 上期。只提供上述固定区间，不支持自定义起止日期。</p>
+    {% endif %}
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">按日期查询（旧版）</a>
+  </div>
+</div>
+
+{% include "reports_v2/_period_picker.html" %}
+
+{% if open_month_requested and not selected_period %}
+<div class="alert warn" role="alert">当前没有开放月：最近关账月之后没有可出表的月份（或数据截止日早于建账日）。</div>
+<p class="empty-note">正式报表请从上方选择已全部关账的区间。</p>
+{% elif selected_period and not selected_period.available %}
+<div class="alert warn" role="alert">该区间暂不可出表：{{ selected_period.disabled_reason }}。请选择上方已关账的区间。</div>
+{% if open_month %}
+<p class="empty-note">未结账月份只出本月报，请使用期间选择器里的“当前开放月（未结账）”，不要直接用正式区间地址。</p>
+{% endif %}
+{% elif not selected_period %}
+<p class="empty-note">当前年度还没有已关账区间。完成月结后，这里才会出现可选的 19 个固定区间。</p>
+{% elif selected_period.available %}
+  {% if open_month_selected %}
+  <div class="alert info" role="status">
+    <span class="badge open">未结账</span>
+    当前开放月 {{ selected_period.key }}：仅含已过账凭证，{{ open_month.data_cutoff_label }}；不做环比与变动分析，也不做 AI 分析。关账后自动转为正式区间。
+  </div>
+  {% endif %}
+
+  {% if metric_errors %}
+  <div class="alert warn" role="status">部分报表取数失败：{{ metric_errors|join('；') }}</div>
+  {% endif %}
+
+  {% if metrics %}
+  <div class="stat-grid" aria-label="本期概览">
+    {% for label, value, note in metrics %}
+    <div class="stat">
+      <span class="stat-label">{{ label }}</span>
+      <strong>{{ value|money if value is not none else "—" }}</strong>
+      <span class="stat-note">{{ note }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <p class="muted">
+    当前区间 {{ selected_period.key }} · {{ selected_period.actual_start_date }} 至 {{ selected_period.end_date }}
+    {% if selected_period.coverage_label %} · {{ selected_period.coverage_label }}{% endif %}
+    {% if not selected_period.comparison_suppressed %} · 上期 {{ selected_period.prior_key or "无上期" }}{% endif %}
+    · 金额单位：元。
+  </p>
+  {% if open_month_selected %}
+  <p class="empty-note">未结账开放月只出本月报，不做环比与变动分析，也不做 AI 分析；关账后自动转为正式区间。</p>
+  {% elif selected_period.not_comparable_reason %}
+  <p class="empty-note">{{ selected_period.not_comparable_reason }}{% if selected_period.comparison_suppressed %}；本区间不显示环比列与两期变动分析{% else %}，本期不做环比{% endif %}。</p>
+  {% endif %}
+{% endif %}
+
+<section class="report-directory" aria-labelledby="v2-statements-title">
+  <h2 id="v2-statements-title">四张财务报表</h2>
+  <div class="report-cards">
+    {% for endpoint, title, description, icon in [
+      ('reports_v2.balance_sheet_page', '资产负债表', '期初（上期期末）/ 期末，两期变动、变动率与原因。', 'layers'),
+      ('reports_v2.income_statement_page', '利润表', '本期 / 上期的收入、费用与净收益。', 'chart'),
+      ('reports_v2.cash_flow_page', '现金流量表', '日常 / 投资 / 筹资活动，期初现金、净变动与期末现金。', 'wallet'),
+      ('reports_v2.net_assets_page', '净资产变动表', '期初净资产 + 净收益 + 调整 = 期末净资产。', 'up')
+    ] %}
+    <a class="report-card report-entry" href="{% if card_target %}{{ url_for(endpoint, period=card_target) }}{% else %}{{ url_for(endpoint) }}{% endif %}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"></use></svg></span>
+      <strong>{{ title }}</strong>
+      {% if open_month_selected %}
+      <span>{% if loop.index == 1 %}期初 / 期末余额与勾稽。{% elif loop.index == 2 %}本期收入、费用与净收益。{% elif loop.index == 3 %}日常 / 投资 / 筹资活动与现金净变动。{% else %}期初净资产 + 净收益 + 调整 = 期末净资产。{% endif %}</span>
+      {% else %}
+      <span>{{ description }}</span>
+      {% endif %}
+      <span class="report-entry-arrow" aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+{% if open_month_selected %}
+<p class="muted">开放月数据来自已过账凭证；草稿与未过账流水不进入本月报。关账后本页自动切换到正式区间。</p>
+{% else %}
+<p class="muted">原因列暂为占位：“未识别，需补充说明”会在接入 VarianceNote 后替换为可追溯短句；未识别原因不编造。</p>
+{% endif %}
+{% endblock %}

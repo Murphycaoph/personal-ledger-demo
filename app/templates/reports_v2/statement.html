@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% from "reports/_macros.html" import report_summary %}
+{% from "reports_v2/_macros.html" import statement_tabs %}
+{% block title %}{{ section_label }}{% endblock %}
+{% block content %}
+{% set suppressed = view.period.comparison_suppressed if view else false %}
+<div class="page-head">
+  <div>
+    <h1>{{ section_label }}{% if open_month_selected %} <span class="badge open">未结账</span>{% endif %}</h1>
+    <p class="muted">{{ section_description }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{% if period_param %}{{ url_for('reports_v2.report_home', period=period_param) }}{% else %}{{ url_for('reports_v2.report_home') }}{% endif %}">返回报表首页</a>
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">按日期查询（旧版）</a>
+  </div>
+</div>
+
+{{ statement_tabs(section, period_param) }}
+
+{% include "reports_v2/_period_picker.html" %}
+
+{% if open_month_requested and not selected_period %}
+<div class="alert warn" role="alert">当前没有开放月：最近关账月之后没有可出表的月份（或数据截止日早于建账日）。</div>
+<p class="empty-note">正式报表请从上方选择已全部关账的区间。</p>
+{% elif not selected_period %}
+<p class="empty-note">当前年度还没有已关账区间。完成月结后，这里才会出现可选的 19 个固定区间。</p>
+{% elif not selected_period.available %}
+<div class="alert warn" role="alert">该区间暂不可出表：{{ selected_period.disabled_reason }}。请选择上方已关账的区间。</div>
+{% if open_month %}
+<p class="empty-note">未结账月份只出本月报，请使用期间选择器里的“当前开放月（未结账）”，不要直接用正式区间地址出表。</p>
+{% endif %}
+<p class="empty-note">未出表：报表只会在区间内所有月份关账后生成。</p>
+{% elif view is none %}
+<p class="empty-note">报表取数失败，未生成表格。请检查上方错误提示或映射版本。</p>
+{% else %}
+
+{% if open_month_selected %}
+<div class="alert info" role="status">
+  <span class="badge open">未结账</span>
+  当前开放月 {{ view.period.key }}：仅含已过账凭证，{{ open_month.data_cutoff_label }}；不做环比与变动分析，也不做 AI 分析。关账后自动转为正式区间。
+</div>
+{% elif view.period.coverage_label %}
+<div class="alert info" role="status">
+  本表{{ view.period.coverage_label }}；建账前月份不补 0，也不计入覆盖月份。
+</div>
+{% endif %}
+
+{% if view.unclassified_count %}
+<div class="alert warn" role="status">
+  本期还有 {{ view.unclassified_count }} 笔现金分录待分类（净额 {{ view.unclassified_minor|money }} 元）。
+  待分类计入现金净变动，但不计入日常 / 投资 / 筹资活动小计。
+</div>
+{% endif %}
+
+{{ report_summary(view.summary_metrics) }}
+
+{% if view.rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="{{ view.label }}">
+<table class="grid report-table">
+  <thead>
+    <tr>
+      <th>项目</th>
+      {% if view.is_balance_sheet %}
+      <th class="num">期初（上期期末）</th>
+      <th class="num">期末</th>
+      {% else %}
+      <th class="num">本期</th>
+      {% if not suppressed %}<th class="num">上期</th>{% endif %}
+      {% endif %}
+      {% if not suppressed %}
+      <th class="num">两期变动</th>
+      <th class="num">变动率</th>
+      <th>原因</th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% set column_count = (3 if view.is_balance_sheet else 2) if suppressed else 6 %}
+    {% for title, group_rows in view.groups %}
+    <tr class="section-row"><td colspan="{{ column_count }}">{{ title }}</td></tr>
+    {% for row in group_rows %}
+    <tr id="v2-row-{{ row.code }}" class="report-row {{ row.kind }}">
+      <td class="label level-{{ row.level }}">
+        {{ row.label }}
+        {% if suppressed and row.drill_url %}<a href="{{ row.drill_url }}">[详情]</a>{% endif %}
+      </td>
+      {% if view.is_balance_sheet %}
+      <td class="num">
+        {% if row.prior_minor is none %}<span class="muted">无上期</span>{% else %}<span class="amount{{ ' negative' if row.prior_minor < 0 else '' }}">{{ row.prior_text }}</span>{% endif %}
+      </td>
+      <td class="num"><span class="amount{{ ' negative' if row.current_minor < 0 else '' }}">{{ row.current_text }}</span></td>
+      {% elif suppressed %}
+      <td class="num"><span class="amount{{ ' negative' if row.current_minor < 0 else '' }}">{{ row.current_text }}</span></td>
+      {% else %}
+      <td class="num"><span class="amount{{ ' negative' if row.current_minor < 0 else '' }}">{{ row.current_text }}</span></td>
+      <td class="num">
+        {% if row.prior_minor is none %}<span class="muted">无上期</span>{% else %}<span class="amount{{ ' negative' if row.prior_minor < 0 else '' }}">{{ row.prior_text }}</span>{% endif %}
+      </td>
+      {% endif %}
+      {% if not suppressed %}
+      <td class="num">
+        {% if row.delta_minor is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if row.delta_minor < 0 else '' }}">{{ row.delta_text }}</span>{% endif %}
+      </td>
+      <td class="num">
+        {% if row.ratio_text == "—" %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if row.ratio_bp is not none and row.ratio_bp < 0 else '' }}">{{ row.ratio_text }}</span>{% endif %}
+      </td>
+      <td>
+        {{ row.reason }}
+        {% if row.drill_url %}<a href="{{ row.drill_url }}">[详情]</a>{% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty-note">该区间没有可列示的报表数据。</p>
+{% endif %}
+
+<p class="check-ok">{{ view.check_ok }}</p>
+{% if view.is_balance_sheet %}
+{% if not open_month_selected %}
+{% if suppressed or not view.prior %}
+<p class="muted">期初比较未列示；建账日存量已纳入账面余额。</p>
+{% else %}
+<p class="muted">期初取上期期末余额；如发生期初调整或重分类，将在此单独说明（待接入 VarianceNote）。</p>
+{% endif %}
+{% if view.period.year == ledger.opening_date.year and (ledger.opening_date.month != 1 or ledger.opening_date.day != 1) %}
+<p class="muted">建账日存量已计入期末余额；建账前月份不补 0，也不计入覆盖月份。</p>
+{% endif %}
+{% endif %}
+{% endif %}
+
+{% if suppressed %}
+<section class="card" aria-labelledby="variance-title">
+  <div class="card-head">
+    <h2 id="variance-title">{{ "开放月说明" if open_month_selected else "环比说明" }}</h2>
+  </div>
+  {% if open_month_selected %}
+  <p class="empty-note">未结账开放月只出本月报，不做环比与变动分析，也不做 AI 分析；关账后自动转为正式区间。</p>
+  {% else %}
+  <p class="empty-note">{{ view.period.not_comparable_reason or "起始年度不做环比" }}，不生成环比分析。</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="card" aria-labelledby="variance-title">
+  <div class="card-head">
+    <h2 id="variance-title">本期两期变动分析</h2>
+    <span class="muted">最多 5 条 · 重要性门槛 |变动| ≥ 500 元或变动率 ≥ 5%</span>
+  </div>
+  {% if view.analysis %}
+  <ol>
+    {% for row in view.analysis %}
+    <li>
+      <span class="code">{{ row.code }}</span>
+      {{ row.label }}：<span class="amount{{ ' negative' if row.delta_minor is not none and row.delta_minor < 0 else '' }}">{{ row.delta_text }}</span> 元；
+      {{ row.reason }}
+      {% if row.drill_url %}<a href="{{ row.drill_url }}">[详情]</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% elif view.comparable %}
+  <p class="empty-note">本期没有达到重要性门槛的两期变动。</p>
+  {% else %}
+  <p class="empty-note">{{ view.period.not_comparable_reason or "该区间没有上期可比" }}，暂不生成两期变动分析。</p>
+  {% endif %}
+  <p class="muted">原因暂为占位：“未识别，需补充说明”待接入 VarianceNote；低于门槛的变动合并为“其他零星变动”。</p>
+</section>
+{% endif %}
+
+<p class="muted">
+  本期实际取数 {{ view.period.actual_start_date }} 至 {{ view.period.end_date }}（{{ view.period.key }}）
+  {% if open_month_selected %}
+  · 未结账 · 数据截至 {{ view.period.end_date }} · 只含已过账凭证
+  {% elif view.period.coverage_label %}
+  · {{ view.period.coverage_label }}
+  {% endif %}
+  {% if view.prior %}
+  · 上期 {{ view.prior.actual_start_date }} 至 {{ view.prior.end_date }}（{{ view.prior.key }}）
+  {% elif not suppressed %}
+  · 无上期可比
+  {% endif %}
+  · 金额单位：元。
+</p>
+{% endif %}
+{% endblock %}

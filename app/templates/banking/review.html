@@ -1,0 +1,324 @@
+{% macro review_hidden(raw=None, return_to=None) -%}
+<input type="hidden" name="account_id" value="{{ account.id if account else '' }}">
+<input type="hidden" name="start" value="{{ start_text }}">
+<input type="hidden" name="end" value="{{ end_text }}">
+<input type="hidden" name="q" value="{{ pagination.q }}">
+<input type="hidden" name="status" value="{{ pagination.status }}">
+<input type="hidden" name="page" value="{{ pagination.page }}">
+{%- if raw %}
+<input type="hidden" name="raw_id" value="{{ raw.id }}">
+{%- endif %}
+{%- if return_to %}
+<input type="hidden" name="return_to" value="{{ return_to }}">
+{%- endif %}
+{%- endmacro %}
+
+{% macro detail_panel() %}
+<section class="card bank-detail-card" id="bank-detail-panel" data-bank-detail-panel data-bank-selected-raw="{{ selected.raw.id if selected else '' }}" tabindex="-1" aria-live="polite">
+  {% if selected %}
+  {% set raw = selected.raw %}
+  <div class="bank-detail-head">
+    <div class="bank-detail-title">
+      <span class="muted">流水详情</span>
+      <h2 class="amount-hero {% if raw.signed_minor < 0 %}negative{% else %}positive{% endif %}">{{ raw.signed_minor|money }}</h2>
+      <p>{{ raw.memo or '—' }}</p>
+    </div>
+    <div class="bank-detail-tools">
+      <div class="table-actions bank-step-actions">
+        {% if prev_row %}<a class="btn secondary small" data-bank-detail-link href="{{ url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page, raw_id=prev_row.raw.id) }}">上一笔</a>{% else %}<button class="btn secondary small" type="button" disabled>上一笔</button>{% endif %}
+        {% if next_row %}<a class="btn secondary small" data-bank-detail-link href="{{ url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page, raw_id=next_row.raw.id) }}">下一笔</a>{% else %}<button class="btn secondary small" type="button" disabled>下一笔</button>{% endif %}
+      </div>
+      <div class="bank-primary-actions" aria-label="复核主操作">
+        {% if selected.event %}
+          {% if selected.event.status == 'proposed' %}
+          <form method="post" action="{{ url_for('web.banking_confirm', event_id=selected.event.id) }}">
+            {{ review_hidden(raw=raw, return_to='review') }}
+            <button class="btn" type="submit">确认事项</button>
+          </form>
+          {% elif selected.event.status == 'confirmed' and not selected_voucher %}
+          <form method="post" action="{{ url_for('web.banking_event_draft', event_id=selected.event.id) }}">
+            {{ review_hidden(raw=raw, return_to='review') }}
+            <button class="btn" type="submit">生成草稿</button>
+          </form>
+          {% elif selected_voucher and selected_voucher.status == 'draft' %}
+          <form method="post" action="{{ url_for('web.banking_event_post', event_id=selected.event.id) }}">
+            {{ review_hidden(raw=raw, return_to='review') }}
+            <input type="hidden" name="session_ref" value="web">
+            <input type="hidden" name="preview_hash" value="{{ event_draft_hashes.get(selected.event.id, '') }}">
+            <input type="text" name="confirm_text" value="确认过账" class="bank-confirm-input" aria-label="过账确认语">
+            <button class="btn" type="submit">正式过账</button>
+          </form>
+          {% elif selected_voucher %}
+          <a class="btn secondary" href="{{ url_for('web.voucher_detail', voucher_id=selected_voucher.id) }}">查看凭证</a>
+          {% endif %}
+        {% else %}
+        <span class="muted bank-primary-note">暂无事项，可在下方生成提案</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="detail-grid">
+    <div><span>交易日期</span><strong>{{ raw.transaction_date }}</strong></div>
+    <div><span>银行入账日</span><strong>{{ raw.posting_date or '—' }}</strong></div>
+    <div><span>对方</span><strong>{{ raw.counterparty or '—' }}</strong></div>
+    <div><span>账户</span><strong>{{ account.code }} {{ account.name }}</strong></div>
+    <div><span>原始摘要</span><strong>{{ raw.memo or '—' }}</strong></div>
+    <div><span>流水编号</span><strong>{{ raw.id }}</strong></div>
+  </div>
+
+  {% if selected.event %}
+  <div class="detail-section">
+    <div class="card-head"><h3>事项与分录</h3><a href="{{ url_for('web.banking_event', event_id=selected.event.id, account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page, raw_id=raw.id) }}">打开事项</a></div>
+    <p class="muted">事项 {{ selected.event.event_type }} · {{ selected.event.status }}</p>
+    {% if preview_lines %}
+    <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th>科目</th><th>摘要</th><th class="right">借方</th><th class="right">贷方</th></tr></thead>
+        <tbody>{% for line in preview_lines %}<tr><td>{{ line.code }} {{ line.name }}</td><td>—</td><td class="right num">{{ line.debit|money }}</td><td class="right num">{{ line.credit|money }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">还没有草稿或已过账凭证。</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="detail-section">
+    <div class="card-head"><h3>手工提案</h3><span class="muted">无候选时使用</span></div>
+    <form method="post" action="{{ url_for('web.banking_propose', raw_id=raw.id) }}" class="form-grid">
+      {{ review_hidden(raw=raw) }}
+      <label>业务域<select name="domain"><option value="living">生活</option><option value="rent">房租</option><option value="credit_card">信用卡</option><option value="transfer">互转</option><option value="unclassified">待分类</option></select></label>
+      <label>类型<input type="text" name="event_type" value="{{ 'income' if raw.signed_minor > 0 else 'expense' }}" maxlength="64"></label>
+      <label>借方科目<select name="debit_account_id" required>{% for item in leaf_accounts %}<option value="{{ item.id }}" {{ "selected" if raw.signed_minor > 0 and item.id == account.id else "" }}>{{ item.code }} {{ item.name }}</option>{% endfor %}</select></label>
+      <label>贷方科目<select name="credit_account_id" required>{% for item in leaf_accounts %}<option value="{{ item.id }}" {{ "selected" if raw.signed_minor < 0 and item.id == account.id else "" }}>{{ item.code }} {{ item.name }}</option>{% endfor %}</select></label>
+      <label>摘要<input type="text" name="description" value="{{ raw.memo or '' }}" maxlength="255"></label>
+      <button class="btn" type="submit">生成提案</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if candidates.get(raw.id) %}
+  <div class="detail-section">
+    <div class="card-head"><h3>匹配已有凭证</h3></div>
+    {% for candidate in candidates[raw.id] %}
+    <form method="post" action="{{ url_for('web.banking_match', raw_id=raw.id) }}" class="inline-form">
+      {{ review_hidden(raw=raw) }}
+      <input type="hidden" name="voucher_id" value="{{ candidate.voucher.id }}">
+      <input type="hidden" name="entry_id" value="{{ candidate.entry.id }}">
+      <button class="btn secondary small" type="submit">{{ candidate.voucher.number or "草稿" }} · {{ candidate.voucher.posting_date }} · {{ candidate.days }} 天</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if rent_candidates.get(raw.id) %}
+  <div class="detail-section">
+    <div class="card-head"><h3>房租付款候选</h3></div>
+    {% for candidate in rent_candidates[raw.id] %}
+    <form method="post" action="{{ url_for('web.banking_rent_match', raw_id=raw.id) }}" class="inline-form">
+      {{ review_hidden(raw=raw) }}
+      <input type="hidden" name="contract_id" value="{{ candidate.contract.id }}">
+      {% for schedule in candidate.schedules %}<input type="hidden" name="schedule_ids" value="{{ schedule.id }}">{% endfor %}
+      <button class="btn secondary small" type="submit">{{ candidate.contract.title }} · {{ candidate.schedules|length }} 期 · {{ candidate.total|money }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted">左侧没有匹配的流水。</p>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% macro action_panel() %}
+<aside class="card bank-action-card" id="bank-action-panel" aria-label="复核状态与校验">
+  {% if selected %}
+  {% set raw = selected.raw %}
+  <h3>复核状态</h3>
+  <div class="status-steps">
+    <div class="status-step {% if not selected.event or selected.event.status == 'proposed' %}active{% endif %}"><span>1</span>待确认</div>
+    <div class="status-step {% if selected.event and selected.event.status == 'confirmed' and not selected_voucher %}active{% endif %}"><span>2</span>事项已确认</div>
+    <div class="status-step {% if selected_voucher and selected_voucher.status == 'draft' %}active{% endif %}"><span>3</span>草稿待过账</div>
+    <div class="status-step {% if selected_voucher and selected_voucher.status == 'posted' %}done{% endif %}"><span>4</span>已过账</div>
+  </div>
+  {% if selected.event %}
+  <p class="muted">主操作已固定在本笔详情右上角，选中流水后可直接确认、生成草稿或过账。</p>
+  {% else %}
+  <p class="muted">先在中栏生成提案，或匹配已有凭证/房租。</p>
+  <div class="detail-section">
+    <form method="post" action="{{ url_for('web.banking_ignore', raw_id=raw.id) }}" class="form-grid">
+      {{ review_hidden(raw=raw) }}
+      <label>忽略原因<input type="text" name="reason" maxlength="255" required></label>
+      <button class="btn secondary small" type="submit">忽略该流水</button>
+    </form>
+  </div>
+  {% endif %}
+  <div class="detail-section">
+    <h3>校验提示</h3>
+    {% if summary.status == 'variance' %}<p class="alert warn">对账有差异 {{ summary.difference_minor|money }}，关闭前需处理。</p>{% elif summary.status == 'matched' %}<p class="muted">账户对账已匹配。</p>{% else %}<p class="muted">尚未生成该区间对账。</p>{% endif %}
+    {% if selected.event and selected.event.status == 'posted' %}<p class="muted">已过账，流水已入账。</p>{% endif %}
+  </div>
+  {% endif %}
+</aside>
+{% endmacro %}
+
+{% if partial %}
+{{ detail_panel() }}
+{{ action_panel() }}
+{% else %}
+{% extends "base.html" %}
+{% block title %}银行工作台{% endblock %}
+{% block content %}
+<style>
+  .bank-detail-title { min-width: 0; }
+  .bank-detail-title h2 { overflow-wrap: anywhere; }
+  .bank-detail-tools { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+  .bank-primary-actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 6px; }
+  .bank-primary-actions form { margin: 0; }
+  .bank-primary-actions .btn { min-width: 96px; }
+  .bank-primary-note { max-width: 17em; text-align: right; font-size: 12px; }
+  .bank-confirm-input { width: 8.5em; height: 32px; min-height: 32px; padding: 3px 8px; }
+  .bank-detail-card:focus { outline: none; }
+  .bank-workspace[aria-busy="true"] .bank-detail-card { opacity: .72; }
+  .bank-detail-card table.compact td { overflow-wrap: anywhere; }
+  @media (max-width: 1379px) {
+    .bank-detail-tools { align-items: flex-start; }
+    .bank-primary-actions { justify-content: flex-start; }
+    .bank-primary-note { text-align: left; }
+  }
+  @media (max-width: 980px) {
+    .bank-workspace { grid-template-columns: minmax(0, 1fr); }
+    .flow-list { max-height: none; }
+    .bank-detail-head { flex-wrap: wrap; }
+    .detail-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-height: 760px) and (min-width: 981px) {
+    .page-head { margin-bottom: 10px; }
+    .bank-summary { margin-bottom: 10px; }
+    .bank-summary .stat { padding: 8px 12px; }
+    .report-tabs { margin-bottom: 10px; }
+  }
+</style>
+
+<div class="page-head">
+  <div>
+    <h1>银行工作台</h1>
+    <p class="muted">导入、复核和处理银行流水，生成会计凭证并完成账户对账。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.import_page') }}">导入账单</a>
+    <a class="btn" href="{{ url_for('web.banking_month_end') }}">月结检查</a>
+  </div>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('web.banking_review') }}">
+  <label>账户
+    <select name="account_id">
+      {% for item in accounts %}
+      <option value="{{ item.id }}" {{ "selected" if account and item.id == account.id else "" }}>{{ item.code }} {{ item.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查看</button>
+</form>
+
+<div class="report-tabs bank-tabs">
+  <a class="active" href="{{ url_for('web.banking_review', account_id=account.id if account else '', start=start_text, end=end_text) }}">流水复核</a>
+  <a href="{{ url_for('web.import_batches') }}">导入批次</a>
+  <a href="{{ url_for('web.banking_transfer') }}">本人互转 / 还款</a>
+  <a href="{{ url_for('web.reconciliation_page') }}">账户对账</a>
+  <a href="{{ url_for('web.banking_month_end') }}">月结检查</a>
+</div>
+
+{% if account %}
+<section class="bank-summary">
+  <div class="stat"><span class="stat-label">账单期初</span><strong>{{ summary.opening_minor|money if summary.opening_minor is not none else '—' }}</strong><span class="stat-note">外部账单</span></div>
+  <div class="stat"><span class="stat-label">账单期末</span><strong>{{ summary.closing_minor|money if summary.closing_minor is not none else '—' }}</strong><span class="stat-note">外部账单</span></div>
+  <div class="stat"><span class="stat-label">账面余额</span><strong>{{ summary.book_minor|money }}</strong><span class="stat-note">已过账分录</span></div>
+  <div class="stat {% if summary.difference_minor and summary.difference_minor != 0 %}stat-alert{% endif %}">
+    <span class="stat-label">对账差异</span>
+    <strong>{{ summary.difference_minor|money if summary.difference_minor is not none else '—' }}</strong>
+    <span class="stat-note">
+      {% if summary.status == 'matched' %}<span class="badge matched">已匹配</span>
+      {% elif summary.status == 'variance' %}<span class="badge variance">有差异</span>
+      {% else %}<span class="badge">未对账</span>{% endif %}
+      {% if summary.in_transit_minor %} · 在途 {{ summary.in_transit_minor|money }}{% endif %}
+    </span>
+  </div>
+</section>
+{% endif %}
+
+{% if rows %}
+<div class="bank-workspace" data-bank-workspace>
+  <section class="card bank-list-card">
+    <div class="bank-list-head">
+      <div><strong>流水</strong><span class="muted"> · {{ pagination.total }} 笔</span></div>
+      <div class="table-actions">
+        <button class="btn secondary small" type="submit" form="bank-batch-form" formaction="{{ url_for('web.banking_batch_confirm') }}">确认</button>
+        <button class="btn secondary small" type="submit" form="bank-batch-form" formaction="{{ url_for('web.banking_batch_draft') }}">草稿</button>
+        <button class="btn secondary small" type="submit" form="bank-batch-form" formaction="{{ url_for('web.banking_batch_post') }}">过账</button>
+      </div>
+    </div>
+    <form method="get" action="{{ url_for('web.banking_review') }}" class="bank-search">
+      <input type="hidden" name="account_id" value="{{ account.id }}">
+      <input type="hidden" name="start" value="{{ start_text }}">
+      <input type="hidden" name="end" value="{{ end_text }}">
+      <input type="search" name="q" value="{{ pagination.q }}" placeholder="搜索摘要、对方、商户">
+      <select name="status">
+        <option value="all" {{ "selected" if pagination.status == 'all' else "" }}>全部状态</option>
+        <option value="new" {{ "selected" if pagination.status == 'new' else "" }}>待处理</option>
+        <option value="posted" {{ "selected" if pagination.status == 'posted' else "" }}>已过账</option>
+        <option value="ignored" {{ "selected" if pagination.status == 'ignored' else "" }}>已忽略</option>
+      </select>
+      <button class="btn secondary small" type="submit">筛选</button>
+    </form>
+    <form id="bank-batch-form" method="post">
+      <input type="hidden" name="confirm_text" value="确认过账">
+      <input type="hidden" name="session_ref" value="web">
+      {{ review_hidden(raw=selected.raw if selected else None) }}
+      {% for row in rows %}
+        {% if row.event and event_draft_hashes.get(row.event.id) %}
+        <input type="hidden" name="preview_hash_{{ row.event.id }}" value="{{ event_draft_hashes.get(row.event.id) }}">
+        {% endif %}
+      {% endfor %}
+    </form>
+    <div class="flow-list">
+      {% for row in rows %}
+      {% set raw = row.raw %}
+      {% set href = url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page, raw_id=raw.id) %}
+      <div class="flow-row {% if selected and selected.raw.id == raw.id %}selected{% endif %}" data-raw-id="{{ raw.id }}">
+        <input type="checkbox" name="event_ids" value="{{ row.event.id if row.event else '' }}" form="bank-batch-form" {% if not row.event %}disabled{% endif %} aria-label="选择第 {{ raw.id }} 笔">
+        <a href="{{ href }}" class="flow-link" data-bank-detail-link data-bank-raw-id="{{ raw.id }}">
+          <span class="flow-date">{{ raw.transaction_date }}<small>{{ raw.posting_date or '' }}</small></span>
+          <span class="flow-main"><strong>{{ raw.memo or '—' }}</strong><small>{{ raw.counterparty or '—' }}</small></span>
+          <span class="flow-amount {% if raw.signed_minor < 0 %}negative{% else %}positive{% endif %}">{{ raw.signed_minor|money }}</span>
+          <span class="badge {{ raw.status }}">{{ RAW_STATUS_LABELS.get(raw.status, raw.status) }}</span>
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="bank-pager">
+      <span class="muted">第 {{ pagination.page }} / {{ pagination.pages }} 页</span>
+      <span class="table-actions">
+        {% if pagination.page > 1 %}
+        <a class="btn secondary small" href="{{ url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page-1) }}">上一页</a>
+        {% endif %}
+        {% if pagination.page < pagination.pages %}
+        <a class="btn secondary small" href="{{ url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text, q=pagination.q, status=pagination.status, page=pagination.page+1) }}">下一页</a>
+        {% endif %}
+      </span>
+    </div>
+  </section>
+
+  {{ detail_panel() }}
+  {{ action_panel() }}
+</div>
+<script src="{{ url_for('static', filename='bank.js') }}" defer></script>
+{% elif account %}
+<div class="card"><p class="muted">该账户在该区间没有流水；先到导入页上传 CSV。</p><a class="btn" href="{{ url_for('web.import_page') }}">导入账单</a></div>
+{% else %}
+<div class="card"><p class="muted">没有可用账户。</p></div>
+{% endif %}
+{% endblock %}
+{% endif %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}报告归档{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ heading }}</h1>
+    <p class="muted">季度、半年度与年度报告快照。报告生成时冻结数据，本页只读；重新生成会创建新版本。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('reports_v2.report_home') }}">财务报表</a>
+  </div>
+</div>
+
+{% if no_ledger %}
+<section class="card">
+  <h2>账套尚未初始化</h2>
+  <p class="empty-note">还没有报告快照。先运行 <code>flask --app app seed</code> 初始化账套，再通过 CLI 或对话生成报告。</p>
+</section>
+{% elif total == 0 %}
+<section class="card">
+  <h2>还没有报告快照</h2>
+  <p class="empty-note">报告在关账后生成，本页只读，不提供生成或定稿操作。可通过 CLI 或对话生成季度、半年度和年度报告。</p>
+</section>
+{% else %}
+<nav class="report-tabs" aria-label="按报告类型筛选">
+  <a class="{{ 'active' if not kind else '' }}" href="{{ url_for('reports_archive.archive_list') }}"{% if not kind %} aria-current="page"{% endif %} data-filter-kind="all" data-filter-count="{{ total }}">全部 <span class="badge ignored">{{ total }}</span></a>
+  {% for item in filters %}
+  <a class="{{ 'active' if kind == item.value else '' }}" href="{{ url_for('reports_archive.archive_list', kind=item.value) }}"{% if kind == item.value %} aria-current="page"{% endif %} data-filter-kind="{{ item.value }}" data-filter-count="{{ item.count }}">{{ item.label }} <span class="badge ignored">{{ item.count }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="报告归档列表">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>期间</th>
+      <th>类型</th>
+      <th>状态</th>
+      <th>版本</th>
+      <th>生成时间</th>
+      <th>查看</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="nowrap"><a href="{{ url_for('reports_archive.archive_detail', report_id=row.report.id) }}">{{ row.report.period_key }}</a></td>
+      <td>{{ row.kind_label }}</td>
+      <td><span class="badge {{ 'draft' if row.report.status == 'draft' else 'closed' }}">{{ row.status_label }}</span></td>
+      <td>{{ row.report.template_version }}</td>
+      <td class="nowrap">{{ row.generated_text }}</td>
+      <td class="nowrap"><a href="{{ url_for('reports_archive.archive_detail', report_id=row.report.id) }}">详情</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<section class="card">
+  <h2>该分类下还没有报告快照</h2>
+  <p class="empty-note">报告归档只显示实际生成过的报告快照，不预生成空期间。可切换到“全部”查看其他报告。</p>
+  <p><a class="btn secondary" href="{{ url_for('reports_archive.archive_list') }}">查看全部报告</a></p>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

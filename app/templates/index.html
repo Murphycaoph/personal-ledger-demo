@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}个人总览{% endblock %}
+{% macro drill(section, code, start, end) -%}
+{{ url_for('web.report_drilldown_page', section=section, row_code=code, as_of=end, start=start, end=end) }}
+{%- endmacro %}
+{% macro direction(amount) -%}
+{{ 'overview-blue' if amount > 0 else 'overview-red' if amount < 0 else '' }}
+{%- endmacro %}
+{% macro structure(title, total, rows, tone) %}
+<section class="card overview-structure {{ tone }}">
+  <div class="card-head"><h2>{{ title }}</h2></div>
+  <p class="overview-structure-total num {{ tone if total else '' }}">{{ total|money }}</p>
+  {% set can_chart = total > 0 and not rows|selectattr('amount_minor', 'lt', 0)|list %}
+  {% if can_chart %}
+  {% set colors = ['var(--structure-color)', 'color-mix(in srgb,var(--structure-color) 80%,white)', 'color-mix(in srgb,var(--structure-color) 60%,white)', 'color-mix(in srgb,var(--structure-color) 45%,white)', 'color-mix(in srgb,var(--structure-color) 30%,white)', 'color-mix(in srgb,var(--structure-color) 20%,white)'] %}
+  {% set ring = namespace(start=0, slices=[]) %}
+  {% for row in rows %}
+    {% set end = ring.start + 100 * row.amount_minor / total %}
+    {% set ring.slices = ring.slices + [colors[loop.index0 % colors|length] ~ ' ' ~ ring.start ~ '% ' ~ end ~ '%'] %}
+    {% set ring.start = end %}
+  {% endfor %}
+  <div class="overview-ring" aria-hidden="true" style="--segments:{{ ring.slices|join(',') }}"></div>
+  {% endif %}
+  <ul class="overview-structure-list">
+  {% for row in rows %}
+    <li><a href="{{ drill('balance_sheet', row.code, dashboard.start, dashboard.as_of) }}">
+      {% if can_chart %}<i aria-hidden="true" style="--swatch:{{ colors[loop.index0 % colors|length] }}"></i>{% endif %}
+      <span>{{ row.label }}</span><span class="num {{ tone }}">{{ row.amount_minor|money }}</span>
+      {% if can_chart %}<small class="num">{{ '%.1f'|format(100 * row.amount_minor / total) }}%</small>{% endif %}
+    </a></li>
+  {% else %}<li class="muted">暂无余额</li>{% endfor %}
+  </ul>
+</section>
+{% endmacro %}
+{% block content %}
+{% if not ledger %}
+<section class="card notice-block">
+  <h1>账套尚未初始化</h1>
+  <p>还没有找到账套「{{ config.DEFAULT_LEDGER_NAME }}」。请先在项目根目录运行：</p>
+  <pre><code>flask --app app seed</code></pre>
+  <p>完成后刷新本页。</p>
+</section>
+{% elif not dashboard %}
+<section class="card">
+  <h1>总览暂不可用</h1>
+  <p class="muted">无法读取当前截止日的资产负债表，请检查建账日期及报表映射。</p>
+  <a class="btn" href="{{ url_for('web.banking_page') }}">导入账单</a>
+</section>
+<div class="overview-v2-grid">
+{% include "dashboard_payments.html" %}
+</div>
+{% else %}
+<div class="overview">
+<div class="page-head">
+  <div>
+    <h1>个人总览</h1>
+    <p class="muted">{{ ledger.name }} · {{ dashboard.period_label }} · 截至 {{ dashboard.as_of }}</p>
+  </div>
+  <div class="page-actions">
+    <span class="badge {{ dashboard.period_status }}">{{ '期间已关账' if dashboard.period_status == 'closed' else '未关账 · 实时账面' }}</span>
+    <a class="btn secondary" href="{{ url_for('web.banking_month_end') }}">银行工作台 · 月结检查</a>
+  </div>
+</div>
+
+<div class="overview-v2-grid">
+<section class="card net-worth-card overview-net" aria-labelledby="net-title">
+  <h2 id="net-title" class="stat-label">个人净资产 · CNY</h2>
+  <strong class="net-worth-value num {{ direction(dashboard.net_assets_minor) }}">{{ dashboard.net_assets_minor|money }}</strong>
+  {% if dashboard.net_change_minor is not none %}
+  <span class="net-worth-change {{ direction(dashboard.net_change_minor) }}">
+    {{ '+' if dashboard.net_change_minor > 0 else '' }}{{ dashboard.net_change_minor|money }}
+    · 较上月末
+    {% if dashboard.previous_net_assets_minor > 0 %}（{{ '%+.2f'|format(100 * dashboard.net_change_minor / dashboard.previous_net_assets_minor) }}%）{% endif %}
+  </span>
+  {% else %}<span class="muted">{{ '变动额暂不可用' if dashboard.previous_net_assets_minor is not none else '无可比上月末' }}</span>{% endif %}
+  {% if dashboard.period_status == 'closed' %}
+  <a class="net-worth-link" href="{{ url_for('reports_v2.balance_sheet_page', period=dashboard.as_of.strftime('%Y-M%m')) }}">查看资产负债表 <span aria-hidden="true">→</span></a>
+  {% else %}
+  <a class="net-worth-link" href="{{ drill('balance_sheet', 'E90', dashboard.start, dashboard.as_of) }}">查看截至日账面明细 <span aria-hidden="true">→</span></a>
+  {% endif %}
+</section>
+
+<section class="card overview-brief" aria-labelledby="brief-title">
+  <div class="card-head"><h2 id="brief-title">财务简报</h2>{% if dashboard.period_status != 'closed' %}<span class="badge">临时分析</span>{% endif %}</div>
+  {% for item in dashboard.brief %}
+  {% set statement = {'balance_sheet': 'balance_sheet_page', 'income_statement': 'income_statement_page',
+    'cash_flow': 'cash_flow_page', 'net_assets': 'net_assets_page'}[item.section] %}
+  <a class="todo-row" href="{{ url_for('reports_v2.' ~ statement, period=dashboard.as_of.strftime('%Y-M%m')) if dashboard.period_status == 'closed' else drill(item.section, item.code, dashboard.start, dashboard.as_of) }}">
+    <span class="todo-main"><strong>{{ item.label }}</strong><small>{{ item.reason }}</small></span>
+    <span class="num {{ direction(item.amount_minor) }}">{{ '+' if item.amount_minor > 0 else '' }}{{ item.amount_minor|money }}</span>
+  </a>
+  {% else %}<p class="muted">暂无具备可比依据的变动摘要。</p>{% endfor %}
+</section>
+
+<section class="card dash-metrics overview-kpis" aria-label="核心财务指标">
+  {% for label, amount, section, code in [
+    ('资产总额', dashboard.assets_minor, 'balance_sheet', 'A90'),
+    ('负债总额', dashboard.liabilities_minor, 'balance_sheet', 'L90'),
+    ('资产负债率', none, none, 'ratio'),
+    ('货币资金', dashboard.cash_assets_minor, 'balance_sheet', 'A01'),
+    ('本期收入', dashboard.income_minor, 'income_statement', 'R90'),
+    ('本期费用', dashboard.expense_minor, 'income_statement', 'X90'),
+    ('本期结余', dashboard.surplus_minor, 'income_statement', 'N01'),
+    ('资金可支撑月数', none, none, 'runway')
+  ] %}
+  <div class="stat">
+    <span class="stat-label">{{ label }}</span>
+    {% if code == 'ratio' %}
+    <strong class="num {{ 'overview-red' if dashboard.assets_minor > 0 and dashboard.liabilities_minor else '' }}">{{ ('%.2f'|format(100 * dashboard.liabilities_minor / dashboard.assets_minor) ~ '%') if dashboard.assets_minor > 0 else '—' }}</strong>
+    {% elif code == 'runway' %}
+    <strong class="num">—</strong><small class="muted">必要现金支出口径待接入</small>
+    {% elif amount is not none %}
+    {% set tone = {'A90': 'overview-blue', 'A01': 'overview-blue', 'R90': 'overview-blue', 'L90': 'overview-red', 'X90': 'overview-red'}.get(code, direction(amount)) %}
+    <strong class="num {{ tone if amount else '' }}"><a href="{{ drill(section, code, dashboard.start, dashboard.as_of) }}">{{ amount|money }}</a></strong>
+    {% if code in dashboard.prior_indicators %}
+      {% set delta = amount - dashboard.prior_indicators[code] %}
+      <small class="muted overview-kpi-change">{{ '较上月末' if section == 'balance_sheet' else '较上月同期' if dashboard.period_status == 'open' else '较上月' }}
+        <span class="num {{ direction(delta) }}">{{ '+' if delta > 0 else '' }}{{ delta|money }}</span>
+      </small>
+    {% endif %}
+    {% else %}<span class="muted">取数异常</span>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card overview-trends">
+  <div class="card-head"><h2>财务历史趋势</h2><span class="muted">人民币元</span></div>
+  <div class="overview-chart-controls">
+    <nav aria-label="趋势维度">
+      {% for key, label in [('net_assets', '净资产'), ('position', '资产与负债'), ('income', '收入与费用')] %}
+      <a href="{{ url_for('web.index', metric=key, window=trend_window, expense_month=expense_month, payment_month=payment_month, _anchor='overview-chart') }}" {% if key == trend_metric %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form method="get" action="{{ url_for('web.index', _anchor='overview-chart') }}">
+      <input type="hidden" name="metric" value="{{ trend_metric }}">
+      <input type="hidden" name="expense_month" value="{{ expense_month }}">
+      <input type="hidden" name="payment_month" value="{{ payment_month }}">
+      <select aria-label="趋势范围" name="window">
+      {% for key, label in trend_ranges.items() %}
+        <option value="{{ key }}" {{ 'selected' if key == trend_window else '' }}>{{ label }}</option>
+      {% endfor %}
+      </select>
+      <button class="btn secondary" type="submit">查看</button>
+    </form>
+  </div>
+  {% include "dashboard_trend.html" %}
+</section>
+{% include "dashboard_payments.html" %}
+
+{{ structure('资产构成', dashboard.assets_minor, dashboard.asset_rows, 'overview-blue') }}
+{{ structure('负债构成', dashboard.liabilities_minor, dashboard.liability_rows, 'overview-red') }}
+{% include "dashboard_expenses.html" %}
+
+  <section class="card overview-cash">
+    <div class="card-head"><h2>本期现金流</h2><a href="{{ url_for('reports_v2.cash_flow_page', period=dashboard.as_of.strftime('%Y-M%m')) if dashboard.period_status == 'closed' else drill('cash_flow', 'CNET', dashboard.start, dashboard.as_of) }}">现金流量表 <span aria-hidden="true">›</span></a></div>
+    <div class="cash-rows">
+      {% if dashboard.net_cash_minor is none %}
+      <p class="alert warn">现金流取数异常，分项与净额暂不可用。</p>
+      {% else %}
+      {% set scale = [dashboard.daily_minor|abs, dashboard.invest_minor|abs, dashboard.finance_minor|abs, dashboard.unclassified_minor|abs, 1]|max %}
+      {% for label, amount in [('日常活动', dashboard.daily_minor), ('投资活动', dashboard.invest_minor), ('筹资活动', dashboard.finance_minor), ('未分类', dashboard.unclassified_minor)] if label != '未分类' or amount %}
+      <div class="cash-activity">
+        <span>{{ label }}</span>
+        <span class="cash-track" aria-hidden="true"><i class="{{ 'inflow' if amount >= 0 else 'outflow' }}" style="--extent: {{ (amount|abs * 50 / scale)|round(2) }}%"></i></span>
+        <strong class="{{ direction(amount) }}">{{ amount|money }}</strong>
+      </div>
+      {% endfor %}
+      <div class="cash-total"><span>现金净变动</span><strong class="{{ direction(dashboard.net_cash_minor) }}">{{ dashboard.net_cash_minor|money }}</strong></div>
+      {% endif %}
+    </div>
+  </section>
+  <section class="card work-queue overview-status" aria-labelledby="queue-title">
+    <div class="card-head"><h2 id="queue-title">账套运行状态</h2><a href="{{ url_for('web.pending_inbox') }}">智能收件箱 <span aria-hidden="true">›</span></a></div>
+    <p class="muted">截至账面日的账户对账 · {% if dashboard.reconciled_accounts %}
+      已核对 {{ dashboard.reconciled_accounts }} 个账户，{{ dashboard.reconciliation_differences }} 个存在差异
+      {% else %}尚无对账记录{% endif %}</p>
+    <p class="muted">待办事项</p>
+    {% for item in dashboard.todos %}
+    <a class="todo-row" href="{{ item.url }}">
+      <span class="todo-dot {{ item.tone }}"></span>
+      <span class="todo-main"><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span>
+      <span class="todo-count">{{ item.count }}</span>
+    </a>
+    {% else %}
+    <p class="empty-note">当前没有待处理事项。</p>
+    {% endfor %}
+  </section>
+</div>
+
+<div class="overview-records">
+  <section class="card">
+    <div class="card-head"><h2>账户概览</h2><a href="{{ url_for('web.account_list') }}">全部账户</a></div>
+    {% for item in dashboard.accounts %}
+    <a class="account-row" href="{{ url_for('web.account_ledger_page', account_id=item.id, end=dashboard.as_of) }}">
+      <span><strong>{{ item.name }}</strong><small>{{ item.code }}</small></span>
+      <span class="num {{ 'overview-red' if item.account_type == 'liability' else 'overview-blue' }}">{{ item.balance_minor|money }}</span>
+    </a>
+    {% else %}
+    <p class="muted">暂无启用且有余额的资金/金融账户。</p>
+    {% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>近期凭证</h2><a href="{{ url_for('web.journal_list') }}">查看全部</a></div>
+    {% if dashboard.vouchers %}
+    <div class="table-wrap"><table class="compact">
+      <thead><tr><th>日期</th><th>摘要</th><th>凭证</th><th class="right">借方合计</th></tr></thead>
+      <tbody>
+        {% for item in dashboard.vouchers %}
+        <tr><td class="nowrap">{{ item.date }}</td><td>{{ item.description }}</td><td class="nowrap"><a href="{{ url_for('web.voucher_detail', voucher_id=item.id) }}">{{ item.number }}</a></td><td class="right num">{{ item.amount_minor|money }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <p class="muted">还没有已过账凭证。</p>
+    {% endif %}
+  </section>
+
+</div>
+</div>
+{% endif %}
+{% endblock %}

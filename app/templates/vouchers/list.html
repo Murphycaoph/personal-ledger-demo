@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}序时账 {{ month }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>序时账</h1>
+  <p class="muted">按记账日期、凭证号、行号排序；含期初与冲销凭证，仅列已记账分录。</p>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.journal_list') }}">
+  <label>月份 <input type="month" name="month" value="{{ month }}"></label>
+  <button class="btn" type="submit">查询</button>
+  {% if prev_month %}<a class="btn secondary small" href="{{ url_for('web.journal_list', month=prev_month) }}">上一月</a>{% endif %}
+  {% if next_month %}<a class="btn secondary small" href="{{ url_for('web.journal_list', month=next_month) }}">下一月</a>{% endif %}
+</form>
+
+{% if lines %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="凭证分录">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>日期</th>
+      <th>凭证号</th>
+      <th>类型</th>
+      <th>摘要</th>
+      <th>科目</th>
+      <th class="num">借方</th>
+      <th class="num">贷方</th>
+      <th>备注</th>
+      <th>对象</th>
+      <th>证据</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in lines %}
+    <tr>
+      <td class="nowrap">{{ line.posting_date }}</td>
+      <td class="nowrap"><a href="{{ url_for('web.voucher_detail', voucher_id=line.voucher_id) }}">{{ line.number }}</a></td>
+      <td class="nowrap">{{ VOUCHER_KIND_LABELS.get(line.kind, line.kind) }}</td>
+      <td>{{ line.description or "" }}</td>
+      <td>
+        <a href="{{ url_for('web.account_ledger_page', account_id=line.account_id, start=start_iso, end=end_iso) }}">{{ line.account_code }} {{ line.account_name }}</a>
+      </td>
+      <td class="num">{{ line.debit_minor|money if line.debit_minor else "" }}</td>
+      <td class="num">{{ line.credit_minor|money if line.credit_minor else "" }}</td>
+      <td>{{ line.memo or "" }}</td>
+      <td>{{ line.object_code or "" }}</td>
+      <td>
+        {% set state = evidence_states.get(line.voucher_id, "legacy") %}
+        {% if state == "ok" %}<span class="badge matched">齐</span>
+        {% elif state == "missing" %}<span class="badge error">缺</span>
+        {% else %}<span class="badge">legacy</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="5">合计</td>
+      <td class="num">{{ total_debit|money }}</td>
+      <td class="num">{{ total_credit|money }}</td>
+      <td colspan="2"></td>
+      <td></td>
+    </tr>
+  </tfoot>
+</table>
+</div>
+{% else %}
+<p class="muted">该月没有已记账分录。</p>
+{% endif %}
+{% endblock %}

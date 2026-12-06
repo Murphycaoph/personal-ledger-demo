@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}银行工作台{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>银行工作台</h1><p class="muted">按账户核对流水，并追溯账单与凭证。</p></div>
+  <a class="btn secondary" href="{{ url_for('web.import_page') }}">导入账单</a>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.banking_page') }}">
+  <label>账户
+    <select name="account_id">
+      {% for item in accounts %}
+      <option value="{{ item.id }}" {{ "selected" if account and item.id == account.id else "" }}>{{ item.code }} {{ item.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查看</button>
+</form>
+
+{% if account %}
+<div class="bank-summary" aria-label="本区间流水状态">
+  <div class="stat"><span class="muted">本期流水</span><strong>{{ stats.total }}</strong></div>
+  <div class="stat"><span class="muted">待处理</span><strong>{{ stats.new + stats.matched }}</strong></div>
+  <div class="stat"><span class="muted">已过账</span><strong>{{ stats.posted }}</strong></div>
+  <div class="stat"><span class="muted">已忽略</span><strong>{{ stats.ignored }}</strong></div>
+</div>
+<div class="report-cards">
+  <a class="report-card report-entry" href="{{ url_for('web.banking_review', account_id=account.id, start=start_text, end=end_text) }}"><strong>复核队列</strong><span>核查未明确性质的流水及原始证据。</span><span class="report-entry-arrow" aria-hidden="true">→</span></a>
+  <a class="report-card report-entry" href="{{ url_for('web.reconciliation_page') }}"><strong>账户对账</strong><span>核对账单期末、账面余额和差异。</span><span class="report-entry-arrow" aria-hidden="true">→</span></a>
+  <a class="report-card report-entry" href="{{ url_for('web.banking_month_end', account_id=account.id, start=start_text, end=end_text) }}"><strong>月结核对</strong><span>检查该期间的关账条件。</span><span class="report-entry-arrow" aria-hidden="true">→</span></a>
+  <a class="report-card report-entry" href="{{ url_for('web.banking_transfer') }}"><strong>互转 / 还款</strong><span>匹配账户之间的双边流水。</span><span class="report-entry-arrow" aria-hidden="true">→</span></a>
+</div>
+{% else %}
+<p class="muted">还没有可用的银行/信用卡账户，请先在账户页启用。</p>
+{% endif %}
+{% endblock %}

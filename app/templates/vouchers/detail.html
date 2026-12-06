@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}凭证 {{ voucher.number or "未编号" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>凭证 {{ voucher.number or "（未编号）" }}</h1>
+  <p class="muted">已记账凭证是账簿的唯一来源；冲销生成反向凭证，原凭证始终保留。</p>
+</div>
+
+<section class="card">
+  <dl class="meta">
+    <div><dt>类型</dt><dd>{{ VOUCHER_KIND_LABELS.get(voucher.kind, voucher.kind) }}</dd></div>
+    <div><dt>记账日期</dt><dd>{{ voucher.posting_date }}</dd></div>
+    <div><dt>业务日期</dt><dd>{{ voucher.transaction_date or "—" }}</dd></div>
+    <div><dt>状态</dt><dd>已记账</dd></div>
+    <div><dt>摘要</dt><dd>{{ voucher.description or "—" }}</dd></div>
+  </dl>
+
+  {% if original %}
+  <p class="notice">本凭证是冲销凭证，冲销了
+    <a href="{{ url_for('web.voucher_detail', voucher_id=original.id) }}">{{ original.number }}</a>
+    （{{ original.description or "无摘要" }}）。
+  </p>
+  {% endif %}
+  {% if reversal %}
+  <p class="alert error">该凭证已被冲销：<a href="{{ url_for('web.voucher_detail', voucher_id=reversal.id) }}">{{ reversal.number }}</a></p>
+  {% endif %}
+
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>行</th>
+        <th>科目</th>
+        <th class="num">借方</th>
+        <th class="num">贷方</th>
+        <th>备注</th>
+        <th>对象</th>
+        <th>事项</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in entry_rows %}
+      <tr>
+        <td class="nowrap">{{ row.entry.line_no }}</td>
+        <td>
+          <a href="{{ url_for('web.account_ledger_page', account_id=row.account.id) }}">{{ row.account.code }} {{ row.account.name }}</a>
+        </td>
+        <td class="num">{{ row.entry.debit_minor|money if row.entry.debit_minor else "" }}</td>
+        <td class="num">{{ row.entry.credit_minor|money if row.entry.credit_minor else "" }}</td>
+        <td>{{ row.entry.memo or "" }}</td>
+        <td>{{ row.object_code or "" }}</td>
+        <td class="nowrap">
+          {% for item in entry_events.get(row.entry.id, []) %}
+          <a href="{{ url_for('web.banking_event', event_id=item.event.id) }}">#{{ item.event.id }}</a>
+          <span class="muted">{{ item.role }}</span>{% if not loop.last %}<br>{% endif %}
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="2">合计</td>
+        <td class="num">{{ debit_total|money }}</td>
+        <td class="num">{{ credit_total|money }}</td>
+        <td colspan="3"></td>
+      </tr>
+    </tfoot>
+  </table>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>来源与附件</h2><span class="muted">只读证据链</span></div>
+  {% if source_rows %}
+  <h3>银行流水</h3>
+  <table class="compact">
+    <thead><tr><th>日期</th><th>摘要 / 对方</th><th class="right">金额</th><th>导入批次</th><th>批次文件</th></tr></thead>
+    <tbody>
+      {% for item in source_rows %}
+      <tr>
+        <td>{{ item.raw.transaction_date }}</td>
+        <td>{{ item.raw.memo or "—" }}{% if item.raw.counterparty %}<br><span class="muted">{{ item.raw.counterparty }}</span>{% endif %}</td>
+        <td class="right num">{{ item.raw.signed_minor|money }}</td>
+        <td>#{{ item.batch.id }}</td>
+        <td>{{ item.batch.file_name }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if evidence_rows %}
+  <h3>有效附件</h3>
+  <table class="compact">
+    <thead><tr><th>文件</th><th>角色</th><th>挂接对象</th><th>大小</th></tr></thead>
+    <tbody>
+      {% for item in evidence_rows %}
+      <tr>
+        <td><a href="{{ url_for('web.attachment_download', attachment_id=item.attachment.id) }}">{{ item.attachment.file_name }}</a></td>
+        <td>{{ item.role }}</td>
+        <td>{{ item.target }}</td>
+        <td class="num">{{ item.attachment.size_bytes }} B</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {% if voucher.is_closing or voucher.kind in ("opening", "opening_correction") %}
+  <p class="muted">派生/期初凭证，不要求新增附件；请沿原凭证、资产卡或合同追溯。</p>
+  {% else %}
+  <p class="alert warn">该凭证没有可追溯的附件证据。历史凭证可能为 legacy；新凭证不允许缺少证据。</p>
+  {% endif %}
+  {% endif %}
+  {% if not source_rows and voucher.kind not in ("opening", "opening_correction") %}
+  <p class="muted">没有银行流水来源；可能是手工/派生凭证。</p>
+  {% endif %}
+</section>
+
+{% if cash_entries %}
+<section class="card">
+  <h2>现金流分类</h2>
+  <p class="muted">现金分录必须全额分类；待分类笔数大于零时该期间不能关账。带负号的是现金流出。</p>
+  {% if cashflow_locked %}
+  <p class="alert error">该期间已锁定，不能修改现金流分类。</p>
+  {% endif %}
+  {% for item in cash_entries %}
+  <div class="cashflow-entry">
+    <p>
+      <strong>{{ item.account.code }} {{ item.account.name }}</strong>
+      · 金额 {{ item.signed_minor|money }} 元
+      {% if item.allocations %}· 已分类{% else %}· <span class="badge warn">待分类</span>{% endif %}
+    </p>
+    {% if item.allocations %}
+    <ul class="cashflow-allocations">
+      {% for allocation in item.allocations %}
+      <li>{{ allocation.code }} {{ allocation.label }}：{{ allocation.signed_minor|money }} 元</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if not cashflow_locked %}
+    <form method="post" action="{{ url_for('web.voucher_cashflow', voucher_id=voucher.id) }}" class="form-row">
+      <input type="hidden" name="entry_id" value="{{ item.entry.id }}">
+      {% for n in (1, 2, 3) %}
+      <label>项目 {{ n }}
+        <select name="item_{{ n }}">
+          <option value="">— 不选 —</option>
+          {% for group in cashflow_items %}
+          <optgroup label="{{ group.label }}">
+            {% for cf in group['items'] %}
+            <option value="{{ cf.code }}">{{ cf.code }} {{ cf.label }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <label>金额 {{ n }}（元）
+        <input type="text" name="amount_{{ n }}" inputmode="decimal" placeholder="如 38.00">
+      </label>
+      {% endfor %}
+      <button class="btn" type="submit">保存分类</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if not reversal and not voucher.is_closing and voucher.kind not in ("reversal", "opening", "opening_correction") %}
+<section class="card">
+  <h2>冲销</h2>
+  <p class="muted">按原分录反向全额冲销，生成一张冲销凭证；已关账期间不能冲销。</p>
+  <form method="post" action="{{ url_for('web.voucher_reverse', voucher_id=voucher.id) }}" class="form-row">
+    <label>冲销日期
+      <input type="date" name="posting_date" value="{{ reverse_form.posting_date }}" required>
+    </label>
+    <label>冲销原因
+      <input type="text" name="reason" value="{{ reverse_form.reason }}" maxlength="255" placeholder="如：金额录错">
+    </label>
+    <button class="btn danger" type="submit">生成冲销凭证</button>
+  </form>
+</section>
+{% elif voucher.kind == "reversal" %}
+<p class="muted">冲销凭证不能再被冲销；如需更正，请对原业务另记一张凭证。</p>
+{% elif voucher.kind in ("opening", "opening_correction") %}
+<p class="muted">期初凭证不做冲销；如需更正，请另记一张期初更正凭证（类型选「期初更正」并填写说明）。</p>
+{% endif %}
+
+<p><a class="btn secondary small" href="{{ url_for('web.journal_list') }}">返回序时账</a></p>
+{% endblock %}

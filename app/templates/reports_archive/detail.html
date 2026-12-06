@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+{% block title %}报告 {{ report.period_key }}{% endblock %}
+{% block content %}
+{% set comparable = report_period.get('comparable') if report_period else none %}
+<div class="page-head">
+  <div>
+    <h1>{{ report.period_key }} · {{ kind_label }}</h1>
+    <p class="muted">
+      数据截止 {{ report.data_cutoff }} · 模板版本 {{ report.template_version }} · 生成于 {{ generated_text }}{% if report.finalized_at %} · 定稿于 {{ finalized_text }}{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <span class="badge {{ status_class }}">{{ status_label }}</span>
+    <a class="btn secondary" href="{{ url_for('reports_archive.archive_list') }}">返回归档</a>
+  </div>
+</div>
+
+{% if report.status == 'draft' %}
+<div class="alert warn" role="status">草稿版本：数字来自生成时的数据快照，叙述与未解释项仍可补充。</div>
+{% else %}
+<p class="muted">定稿版本：该快照已归档，数字与说明不再变更。</p>
+{% endif %}
+
+{% if unresolved_items %}
+<div class="alert warn" role="alert">
+  <strong>有 {{ unresolved_items|length }} 项未解释项</strong>{% if report.status == 'draft' %}，定稿前应补充原因；草稿可以暂时保留。{% else %}，已随定稿保留为数据限制，需在后续版本补充原因。{% endif %}
+</div>
+{% endif %}
+
+{% if sections_error %}<div class="alert error" role="alert">{{ sections_error }}</div>{% endif %}
+
+{% if metrics %}
+<section class="card" aria-labelledby="key-metrics-title">
+  <div class="card-head">
+    <h2 id="key-metrics-title">四表关键数字</h2>
+    <span class="muted">来自生成时冻结的快照 · 金额单位：元</span>
+  </div>
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="四表关键数字">
+    <table class="grid report-table">
+      <thead>
+        <tr>
+          <th scope="col">报表</th>
+          <th scope="col">指标</th>
+          <th scope="col" class="num">本期</th>
+          <th scope="col" class="num">上期</th>
+          <th scope="col" class="num">两期变动</th>
+          <th scope="col" class="num">变动率</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for group in metrics %}
+        {% for metric in group.metrics %}
+        <tr>
+          {% if loop.first %}<th scope="rowgroup" rowspan="{{ group.metrics|length }}">{{ group.label }}</th>{% endif %}
+          <td class="label">{{ metric.label }}</td>
+          <td class="num"><span class="amount{{ ' negative' if metric.current_minor < 0 else '' }}">{{ metric.current_text }}</span></td>
+          <td class="num">
+            {% if metric.prior_minor is none %}<span class="muted">无上期</span>{% else %}<span class="amount{{ ' negative' if metric.prior_minor < 0 else '' }}">{{ metric.prior_text }}</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if metric.delta_minor is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if metric.delta_minor < 0 else '' }}">{{ metric.delta_text }}</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if metric.ratio_bp is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if metric.ratio_bp < 0 else '' }}">{{ metric.ratio_text }}</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">资产负债表的本期 / 上期为期末 / 期初（上期期末）；其余报表为本期 / 上期。无上期可比时不显示变动和变动率。</p>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="snapshot-title">
+  <div class="card-head">
+    <h2 id="snapshot-title">数据快照</h2>
+    <span class="badge {{ status_class }}">{{ status_label }}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="grid">
+      <tbody>
+        <tr><th scope="row">报告期间</th><td>{{ report.period_key }}</td><th scope="row">报告类型</th><td>{{ kind_label }}</td></tr>
+        <tr><th scope="row">数据截止日</th><td>{{ report.data_cutoff }}</td><th scope="row">模板版本</th><td>{{ report.template_version }}</td></tr>
+        <tr><th scope="row">生成时间</th><td>{{ generated_text }}</td><th scope="row">定稿时间</th><td>{{ finalized_text }}</td></tr>
+        <tr>
+          <th scope="row">源数据指纹</th>
+          <td colspan="3" class="muted">
+            {% if report.source_hash %}
+            <code title="{{ report.source_hash }}">{{ report.source_hash[:16] }}{% if report.source_hash|length > 16 %}…{% endif %}</code>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% if report.file_path %}
+        <tr><th scope="row">归档文件</th><td colspan="3" class="muted">{{ report.file_path }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if sections %}
+<section class="card" aria-labelledby="toc-title">
+  <div class="card-head"><h2 id="toc-title">报告目录</h2></div>
+  <ol>
+    {% for section in sections %}
+    <li><a href="#section-{{ loop.index }}">{{ section.get('title') or ('第 ' ~ loop.index ~ ' 节') }}</a></li>
+    {% endfor %}
+  </ol>
+</section>
+
+{% for section in sections %}
+{% set section_index = loop.index %}
+{% set period = section.get('period') %}
+<section class="card" id="section-{{ section_index }}" aria-labelledby="section-title-{{ section_index }}">
+  <div class="card-head">
+    <h2 id="section-title-{{ section_index }}">{{ section.get('title') or ('第 ' ~ section_index ~ ' 节') }}</h2>
+  </div>
+
+  {% if period %}
+  <p class="muted">
+    统计区间
+    {% if period.get('coverage_label') %}
+    {{ period.get('coverage_label') }}
+    {% else %}
+    {{ period.get('start_date', '—') }} 至 {{ period.get('end_date', '—') }}
+    {% endif %}
+    {% if period.get('label') %}（{{ period.get('label') }}）{% endif %}
+    {% if period.get('partial_coverage') %} · 建账前月份不补 0，也不计入覆盖月份{% endif %}
+    {% if period.get('unclosed_months') %} · 未关账月份：{{ period.get('unclosed_months')|join('、') }}{% endif %}
+  </p>
+  {% endif %}
+
+  {% if section.get('statements') %}
+  {% for statement in section.get('statements') %}
+  {% set statement_index = loop.index %}
+  {% set statement_section = statement.get('section') %}
+  {% set is_balance_sheet = statement_section == 'balance_sheet' %}
+  <h3>{{ statement.get('label') or statement_section }}</h3>
+  <p class="muted">本期 {{ statement.get('period', '—') }}{% if statement.get('prior_period') %} · 上期 {{ statement.get('prior_period') }}{% endif %}</p>
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="{{ statement.get('label') or '报表' }}">
+    <table class="grid report-table">
+      <thead>
+        <tr>
+          <th>行码</th>
+          <th>项目</th>
+          {% if is_balance_sheet %}
+          <th class="num">期初（上期期末）</th>
+          <th class="num">期末</th>
+          {% else %}
+          <th class="num">本期</th>
+          <th class="num">上期</th>
+          {% endif %}
+          <th class="num">两期变动</th>
+          <th class="num">变动率</th>
+          <th>原因</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in statement.get('rows') or [] %}
+        {% set current_minor = row.get('current_minor') %}
+        {% set prior_minor = row.get('prior_minor') %}
+        {% set delta_minor = row.get('delta_minor') %}
+        {% set ratio_bp = row.get('ratio_bp') %}
+        <tr id="row-{{ section_index }}-{{ statement_index }}-{{ row.get('code') or loop.index }}" class="report-row {{ row.get('kind') or '' }}">
+          <td class="code">{{ row.get('code') or '—' }}</td>
+          <td class="label level-{{ row.get('level') or 0 }}">{{ row.get('label') or '—' }}</td>
+          {% if is_balance_sheet %}
+          <td class="num">
+            {% if prior_minor is none %}<span class="muted">无上期</span>{% else %}<span class="amount{{ ' negative' if prior_minor < 0 else '' }}">{{ prior_minor|money }}</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if current_minor is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if current_minor < 0 else '' }}">{{ current_minor|money }}</span>{% endif %}
+          </td>
+          {% else %}
+          <td class="num">
+            {% if current_minor is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if current_minor < 0 else '' }}">{{ current_minor|money }}</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if prior_minor is none %}<span class="muted">无上期</span>{% else %}<span class="amount{{ ' negative' if prior_minor < 0 else '' }}">{{ prior_minor|money }}</span>{% endif %}
+          </td>
+          {% endif %}
+          <td class="num">
+            {% if delta_minor is none %}<span class="muted">—</span>{% else %}<span class="amount{{ ' negative' if delta_minor < 0 else '' }}">{% if delta_minor > 0 %}+{% endif %}{{ delta_minor|money }}</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if ratio_bp is none %}<span class="muted">—</span>{% else %}{{ "%+.2f%%"|format(ratio_bp / 100) }}{% endif %}
+          </td>
+          <td>{{ row.get('reason_short') or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">该报表没有可列示的行。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+  {% elif 'statements' in section %}
+  <p class="empty-note">该章节没有可列示的财务报表。</p>
+  {% endif %}
+
+  {% if section.get('records') %}
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="个人非财务事项">
+    <table class="grid">
+      <thead>
+        <tr><th>日期</th><th>事项</th><th>类别</th><th>叙述</th><th class="num">记录金额（元）</th></tr>
+      </thead>
+      <tbody>
+        {% for record in section.get('records') %}
+        {% set record_amount = record.get('amount_minor') %}
+        <tr>
+          <td class="nowrap">{{ record.get('occurred_on', '—') }}</td>
+          <td>{{ record.get('title', '—') }}</td>
+          <td>{{ record.get('category') or '—' }}</td>
+          <td>{{ record.get('narrative') or '—' }}</td>
+          <td class="num">
+            {% if record_amount is not none %}<span class="amount{{ ' negative' if record_amount < 0 else '' }}">{{ record_amount|money }}</span>{% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif 'records' in section %}
+  <p class="empty-note">本期没有非财务事项记录。</p>
+  {% endif %}
+
+  {% if section.get('notes') %}
+  <h3>变动原因</h3>
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="两期变动原因">
+    <table class="grid">
+      <thead>
+        <tr><th>范围</th><th>原因</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        {% for note in section.get('notes') %}
+        {% set note_status = note.get('status') %}
+        <tr>
+          <td class="code">{{ note.get('label') or note.get('scope_code', '—') }}</td>
+          <td>
+            {{ note.get('reason_short') or '—' }}
+            {% if note.get('voucher_ids') %}
+            <details>
+              <summary>查阅来源凭证（{{ note.get('voucher_ids')|length }} 张）</summary>
+              {% for voucher_id in note.get('voucher_ids') %}
+              <a href="{{ url_for('web.voucher_detail', voucher_id=voucher_id) }}">凭证 {{ voucher_id }}</a>{% if not loop.last %} · {% endif %}
+              {% endfor %}
+            </details>
+            {% endif %}
+          </td>
+          <td>
+            {% if note_status %}
+            <span class="badge {{ note_badge_classes.get(note_status, 'ignored') }}">{{ note_status_labels.get(note_status, note_status) }}</span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif 'notes' in section %}
+    {% if comparable is not none and not comparable %}
+    <p class="empty-note">本期没有可比上期，未执行两期变动分析。</p>
+    {% else %}
+    <p class="empty-note">本期没有登记变动原因。</p>
+    {% endif %}
+  {% endif %}
+
+  {% if 'unresolved' in section %}
+  <h3>未解释项</h3>
+  {% if section.get('unresolved') %}
+  <div class="alert warn" role="alert">
+    <strong>未解释项 {{ section.get('unresolved')|length }} 项</strong>：{% if report.status == 'draft' %}以下变动尚缺少原因，定稿前应补充或说明数据限制。{% else %}以下变动尚缺少原因，已作为数据限制保留在定稿快照中。{% endif %}
+  </div>
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="未解释项">
+    <table class="grid">
+      <thead>
+        <tr><th>范围</th><th class="num">变动金额（元）</th></tr>
+      </thead>
+      <tbody>
+        {% for item in section.get('unresolved') %}
+        {% set item_delta = item.get('delta_minor') %}
+        <tr>
+          <td class="code">{{ item.get('scope_code', '—') }}</td>
+          <td class="num">
+            {% if item_delta is not none %}
+            <span class="amount{{ ' negative' if item_delta < 0 else '' }}">{{ item_delta|money }}</span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {% if comparable is not none and not comparable %}
+    <p class="empty-note">未解释项：无（本期没有可比上期）。</p>
+    {% else %}
+    <p class="empty-note">未解释项：无。所有重要变动均已登记原因。</p>
+    {% endif %}
+  {% endif %}
+  {% endif %}
+
+  {% if section.get('actions') %}
+  <h3>未来应对</h3>
+  <ul>
+    {% for action in section.get('actions') %}
+    <li>{% if action is mapping %}{{ action.get('title') or action.get('action') or '待定' }}{% else %}{{ action }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% elif 'actions' in section %}
+  <p class="empty-note">本期未记录未来应对计划。</p>
+  {% endif %}
+
+  {% if section.get('body') %}<p>{{ section.get('body') }}</p>{% endif %}
+  {% for paragraph in section.get('paragraphs', []) %}
+  <h3>{{ paragraph.heading }}</h3>
+  <p>{{ paragraph.text }}</p>
+  {% if paragraph.sources %}
+  <p class="muted">台账参考 ·
+    {% for source in paragraph.sources %}
+    <a href="{{ url_for('life.life_domain', domain=source.domain, year=source.year, _anchor='life-record-' ~ source.id) }}">{{ source.title }}</a>{% if not loop.last %}、{% endif %}
+    {% endfor %}
+  </p>
+  {% endif %}
+  {% endfor %}
+  {% if section.get('life_link') %}
+  <p><a href="{{ url_for('life.life_index') }}">查阅人生台账原始记录</a></p>
+  {% endif %}
+
+  {% set known = ('statements' in section) or ('records' in section) or ('notes' in section) or ('unresolved' in section) or ('actions' in section) or ('period' in section) or ('body' in section) or ('paragraphs' in section) %}
+  {% if not known %}<p class="empty-note">该章节暂无可展示的结构化内容。</p>{% endif %}
+</section>
+{% endfor %}
+{% else %}
+<section class="card">
+  <p class="empty-note">该报告快照没有章节内容。</p>
+</section>
+{% endif %}
+
+<p class="muted">本报告为个人自用总结，未经独立鉴证。金额单位为元，数字来自生成时冻结的数据快照。</p>
+{% endblock %}

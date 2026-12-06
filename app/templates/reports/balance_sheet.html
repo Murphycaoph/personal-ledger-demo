@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "reports/_macros.html" import report_tabs, amount, report_summary %}
+{% block title %}资产负债表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>资产负债表 <span class="badge info">旧版兼容</span></h1>
+    <p class="muted">截至报告日期的余额：资产取借减贷，负债与净资产取贷减借，累计折旧按负项并入。科目通过当前映射版本挂到固定行。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">旧版报表目录</a>
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">财务报表（按期间）</a>
+  </div>
+</div>
+
+{{ report_tabs('balance_sheet') }}
+
+<form class="toolbar" method="get" action="{{ url_for('web.balance_sheet_page') }}">
+  <label>报告日期 <input type="date" name="as_of" value="{{ as_of_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if result %}
+{% if check %}{{ report_summary([('资产合计', check.assets), ('负债合计', check.liabilities), ('净资产', check.net_assets)]) }}{% endif %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="资产负债表">
+<table class="grid report-table">
+  <thead>
+    <tr>
+      <th>行码</th>
+      <th>项目</th>
+      <th class="num">金额（元）</th>
+      <th>明细</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for title, group_rows in groups %}
+    <tr class="section-row"><td colspan="4">{{ title }}</td></tr>
+    {% for row in group_rows %}
+    <tr id="row-{{ row.code }}" class="report-row {{ row.kind }} level-{{ row.level }}">
+      <td class="code">{{ row.code }}</td>
+      <td class="label">{{ row.label }}</td>
+      <td class="num">{{ amount(row.amount_minor) }}</td>
+      <td class="nowrap">
+        {% if drilldown_urls.get(row.code) %}<a href="{{ drilldown_urls[row.code] }}">明细</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if check %}
+<p class="check-ok">勾稽通过：资产 {{ check.assets|money }} − 负债 {{ check.liabilities|money }} = 净资产 {{ check.net_assets|money }}（A90 − L90 = E90）。</p>
+{% endif %}
+<p class="muted">映射版本 v{{ result.mapping_version_id }} · 报告日期 {{ result.end_date }} · 金额单位：元。</p>
+{% else %}
+<p class="empty-note">该日期没有可列示的报表数据。</p>
+{% endif %}
+{% endblock %}

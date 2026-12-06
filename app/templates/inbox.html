@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}智能收件箱{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>智能收件箱</h1>
+    <p class="muted">查看通过本地 Agent 提交的线索与证据状态。</p>
+  </div>
+</div>
+<section class="card">
+  <div class="card-head"><h2>待证据线索</h2><span class="muted">共 {{ rows|length }} 条</span></div>
+  {% if rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>日期</th><th>描述</th><th class="right">金额</th><th>预期性质</th><th>证据</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      {% set lead = row.lead %}
+      <tr>
+        <td>{{ lead.business_date }}</td>
+        <td>{{ lead.description }}{% if lead.counterparty %}<br><span class="muted">{{ lead.counterparty }}</span>{% endif %}</td>
+        <td class="right num">{{ lead.signed_minor|money }}</td>
+        <td>{{ lead.expected_domain or '—' }} / {{ lead.expected_event_type or '—' }}</td>
+        <td>{% if row.evidence_count %}<span class="badge matched">{{ row.evidence_count }} 个</span>{% else %}<span class="badge pending">待补</span>{% endif %}</td>
+        <td><span class="badge {{ 'matched' if lead.status == 'matched' else ('pending' if lead.status == 'pending' else 'ignored') }}">{{ lead.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">暂无线索。可以在对话中告诉本地 Agent 本月待补证据的事项。</p>
+  {% endif %}
+</section>
+{% endblock %}

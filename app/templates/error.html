@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}无法完成操作{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>无法完成操作</h1>
+  <div class="alert error">{{ message }}</div>
+  {% if back_url %}<p><a class="btn secondary" href="{{ back_url }}">返回</a></p>{% endif %}
+  <p class="muted">业务校验失败时整笔操作回滚，库内不会留下半笔凭证。</p>
+</section>
+{% endblock %}

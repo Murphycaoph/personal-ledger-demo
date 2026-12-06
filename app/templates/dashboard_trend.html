@@ -1,0 +1,90 @@
+{% set points = dashboard.trend %}
+{% set series = trend_metrics[trend_metric] %}
+{% set plot = namespace(values=[]) %}
+{% for point in points %}{% set plot.values = plot.values + point.amounts|list %}{% endfor %}
+<div id="overview-chart">
+{% if plot.values %}
+  {% set low = ([0] + plot.values)|min if trend_metric == 'income' else plot.values|min %}
+  {% set high = ([0] + plot.values)|max if trend_metric == 'income' else plot.values|max %}
+  {% set span = [high - low, 1]|max %}
+  {% set step = 504 / (points|length) %}
+  {% set base = 142 - 126 * (0 - low) / span %}
+  <svg class="overview-plot motion-charts-enter" viewBox="0 0 600 166" role="img" aria-label="按月趋势，准确金额见下方明细">
+    {% for y in [16, 58, 100, 142] %}
+      <path class="overview-plot-grid" d="M76 {{ y }}H580"/>
+      {% if high != low or loop.index == 2 %}
+        {% set amount = high - (high - low) * (y - 16) / 126 %}
+        <text class="overview-plot-label" x="69" y="{{ y + 4 }}" text-anchor="end">{{ (amount|round|int)|money }}</text>
+      {% endif %}
+    {% endfor %}
+    {% if trend_metric == 'income' %}<path class="overview-plot-axis" d="M76 {{ base }}H580"/>{% endif %}
+    {% if points|length <= 12 %}
+      {% for point in points %}
+        <text class="overview-plot-label" x="{{ 76 + (loop.index0 + 0.5) * step }}" y="161" text-anchor="middle">{{ point.month.month }}月</text>
+      {% endfor %}
+    {% endif %}
+    {% for label in series %}
+      {% set series_idx = loop.index0 %}
+      {% set previous = namespace(x=none, y=none) %}
+      <g class="overview-series overview-series-{{ series_idx }}">
+      {% for point in points %}
+        {% if point.amounts %}
+          {% set x = 76 + (loop.index0 + 0.5) * step %}
+          {% set value = point.amounts[series_idx] %}
+          {% set y = 142 - 126 * (value - low) / span if high != low or trend_metric == 'income' else 79 %}
+          {% if trend_metric == 'income' %}
+            {% set width = [18, step / 4]|min %}
+            <rect class="{{ 'provisional' if point.status == 'open' else '' }}" x="{{ x + (series_idx - 1) * width }}" y="{{ [base, y]|min }}" width="{{ width * 0.85 }}" height="{{ [1, (base - y)|abs]|max }}"><title>{{ point.month.strftime('%Y-%m') }} {{ label }} {{ value|money }}</title></rect>
+          {% else %}
+            {% if previous.x is not none %}
+            <path class="{{ 'provisional' if point.status == 'open' else '' }}" pathLength="1" d="M{{ previous.x }} {{ previous.y }}L{{ x }} {{ y }}"/>
+            {% endif %}
+            <circle class="{{ 'provisional' if point.status == 'open' else '' }}" cx="{{ x }}" cy="{{ y }}" r="{{ 4 if points|length <= 36 else 2 }}"><title>{{ point.month.strftime('%Y-%m') }} {{ label }} {{ value|money }}</title></circle>
+          {% endif %}
+          {% set previous.x = x %}
+          {% set previous.y = y %}
+        {% else %}
+          {% set previous.x = none %}
+          {% set previous.y = none %}
+        {% endif %}
+      {% endfor %}
+      </g>
+    {% endfor %}
+  </svg>
+  <div class="overview-chart-legend">
+    {% for label in series %}<span class="overview-series-{{ loop.index0 }}"><i></i>{{ label }}</span>{% endfor %}
+    <span>{{ points[0].month.strftime('%Y-%m') }} 至 {{ points[-1].month.strftime('%Y-%m') }}</span>
+    {% if points[-1].status == 'open' %}<span>末点未关账</span>{% endif %}
+  </div>
+{% else %}
+  <p class="empty-note">暂无可显示的趋势值。</p>
+{% endif %}
+  <details class="overview-trend-detail">
+    <summary>查看各月金额及报表</summary>
+    <div class="table-wrap">
+      <table class="compact">
+        <thead><tr><th>月份</th>{% for label in series %}<th class="right">{{ label }}</th>{% endfor %}<th>状态</th></tr></thead>
+        <tbody>
+        {% for point in points|reverse %}
+          {% set start = [ledger.opening_date, point.month]|max %}
+          {% set section = 'income_statement' if trend_metric == 'income' else 'balance_sheet' %}
+          {% set code = {'net_assets': 'E90', 'position': 'A90', 'income': 'N01'}[trend_metric] %}
+          {% set endpoint = 'reports_v2.income_statement_page' if trend_metric == 'income' else 'reports_v2.balance_sheet_page' %}
+          <tr>
+            <td>
+              {% if point.status == 'closed' %}<a href="{{ url_for(endpoint, period=point.month.strftime('%Y-M%m')) }}">{{ point.month.strftime('%Y-%m') }}</a>
+              {% elif point.status == 'open' %}<a href="{{ drill(section, code, start, point.end) }}">{{ point.month.strftime('%Y-%m') }}</a>
+              {% else %}{{ point.month.strftime('%Y-%m') }}{% endif %}
+            </td>
+            {% for label in series %}
+              {% set value = point.amounts[loop.index0] if point.amounts else none %}
+              <td class="right num {{ ('overview-red' if loop.index0 == 1 or (trend_metric == 'net_assets' and value < 0) else 'overview-blue') if value else '' }}">{{ value|money if value is not none else '—' }}</td>
+            {% endfor %}
+            <td>{{ {'closed': '已关账', 'open': '未关账', 'missing': '无关账数据', 'unavailable': '取数异常'}[point.status] }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>

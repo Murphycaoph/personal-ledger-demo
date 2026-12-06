@@ -1,0 +1,59 @@
+{% macro source(item) -%}
+  {% if item.source == 'rent' %}
+    <a href="{{ url_for('web.rent_contract_detail', contract_id=item.source_id) }}">{{ item.label }}</a>
+  {% else %}
+    <a href="{{ url_for('web.installment_list', _anchor='installment-' ~ item.source_id) }}">{{ item.label }}</a>
+  {% endif %}
+{%- endmacro %}
+
+<section class="card overview-payments" aria-labelledby="payment-title">
+  <div class="card-head">
+    <h2 id="payment-title">未来已知支出</h2>
+    <span class="muted">按月 · 元</span>
+  </div>
+  {% if forecast_error %}
+  <p class="alert warn">付款计划校验失败，金额暂不可用。{{ forecast_error }}</p>
+  {% elif forecast %}
+  {% if forecast.months %}
+  {% set maximum = forecast.months|map(attribute='total_minor')|max %}
+  <div class="overview-forecast-scroll" role="region" aria-label="未来各月付款柱状图" tabindex="0">
+  <div class="overview-forecast-chart">
+    {% for period in forecast.months %}
+      {% set month_key = period.month.strftime('%Y-%m') %}
+      <a class="overview-forecast-column" href="{{ url_for('web.index', metric=trend_metric, window=trend_window, expense_month=expense_month, payment_month=month_key, _anchor='payment-title') }}"
+         aria-label="{{ period.month.strftime('%Y 年 %m 月') }} 预计合计 {{ period.total_minor|money }} 元"
+         {% if month_key == payment_month %}aria-current="true"{% endif %}>
+        <span class="overview-forecast-height">
+          <span class="overview-forecast-stack" style="--column-height:{{ (100 * period.total_minor / maximum)|round(3) }}%;">
+            <span class="num overview-red">{{ period.total_minor|money }}</span>
+            <i class="overview-payment-contract" style="--segment-height:{{ (100 * period.contract_minor / period.total_minor)|round(3) }}%;" aria-hidden="true"></i>
+            <i class="overview-payment-installment" style="--segment-height:{{ (100 * period.installment_minor / period.total_minor)|round(3) }}%;" aria-hidden="true"></i>
+          </span>
+        </span>
+        <span class="overview-forecast-month">{{ period.month.strftime('%y/%m') }}</span>
+      </a>
+    {% endfor %}
+  </div>
+  </div>
+  <div class="overview-chart-legend">
+    <span><i class="overview-payment-contract"></i>合同付款</span>
+    <span><i class="overview-payment-installment"></i>分期本息</span>
+  </div>
+  {% for period in forecast.months if period.month.strftime('%Y-%m') == payment_month %}
+  <details class="overview-trend-detail" open>
+    <summary>{{ period.month.strftime('%Y 年 %m 月') }} · 合同 <span class="num overview-red">{{ period.contract_minor|money }}</span> · 分期 <span class="num overview-red">{{ period.installment_minor|money }}</span></summary>
+    <ul class="overview-payment-list">
+      {% for item in period.items %}
+      <li>{{ source(item) }}<span class="num overview-red">{{ item.amount_minor|money }}</span></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="empty-note">本月起暂无已知的未结清付款安排。</p>
+  {% endif %}
+  {% if forecast.has_card_activity %}
+  <p class="muted overview-payment-help">信用卡应还额及结清关系待核对。<a href="{{ url_for('web.card_transaction_list') }}">查看信用卡明细</a></p>
+  {% endif %}
+  {% endif %}
+</section>

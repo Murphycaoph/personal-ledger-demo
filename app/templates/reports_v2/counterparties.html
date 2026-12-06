@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}往来辅助账{% endblock %}
+{% block content %}
+
+{% macro cp_row(row) -%}
+<tr id="cp-row-{{ row.item_id if row.item_id is not none else 'unassigned' }}">
+  <td>
+    {% if row.vouchers %}
+    <details>
+      <summary>
+        {% if row.is_unassigned %}<span class="badge">未归对象</span>{% else %}{{ row.code }} {{ row.name }}{% endif %}
+        <span class="muted">（{{ row.vouchers|length }} 张凭证）</span>
+      </summary>
+      <ul class="cp-vouchers">
+        {% for voucher in row.vouchers %}
+        <li>
+          <a href="{{ url_for('web.voucher_detail', voucher_id=voucher.voucher_id) }}">{{ voucher.number or ('凭证 #' ~ voucher.voucher_id) }}</a>
+          <span class="muted">{{ voucher.posting_date }}</span>
+          {% if voucher.in_period %}<span class="badge info">本期</span>{% else %}<span class="badge ignored">期初</span>{% endif %}
+          <span class="amount">借 {{ voucher.debit_minor|money }}</span>
+          <span class="amount">贷 {{ voucher.credit_minor|money }}</span>
+          <ul class="cp-summary">
+            {% for label, value in voucher.summary_segments %}
+            <li><span class="muted">{{ label }}</span> {{ value }}</li>
+            {% endfor %}
+          </ul>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% elif row.is_unassigned %}
+    <span class="badge">未归对象</span>
+    {% else %}
+    {{ row.code }} {{ row.name }}
+    {% endif %}
+  </td>
+  <td class="num">{{ row.opening_minor|money }}</td>
+  <td class="num">{{ row.debit_minor|money }}</td>
+  <td class="num">{{ row.credit_minor|money }}</td>
+  <td class="num">{{ row.closing_minor|money }}</td>
+  <td class="num">{{ row.open_minor|money }}</td>
+</tr>
+{%- endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>往来辅助账{% if open_month_selected %} <span class="badge open">未结账</span>{% endif %}</h1>
+    <p class="muted">
+      按客户/供应商对象展开 1201 应收账款、1202 预付账款、2201 应付账款、2204 预收账款；
+      金额按科目正常余额方向显示（资产：借方为正；负债：贷方为正），
+      期初取自起始日前累计。只含已过账凭证，不存余额，全部从分录与核销行实时汇总。
+      <strong>期末</strong>是总账已入账余额；<strong>未结</strong>是确认分录减有效结算后的余额，
+      仅对结算表支持的确认分录计算，两者口径不同，不能相互替代。
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{% if period_param %}{{ url_for('reports_v2.report_home', period=period_param) }}{% else %}{{ url_for('reports_v2.report_home') }}{% endif %}">返回报表首页</a>
+    <a class="btn secondary" href="{% if period %}{{ url_for('life.project_balance_page', period=period.key) }}{% else %}{{ url_for('life.project_balance_page') }}{% endif %}">项目辅助余额表</a>
+  </div>
+</div>
+
+{% include "reports_v2/_period_picker.html" %}
+
+{% if open_month_requested and not period %}
+<div class="alert warn" role="alert">当前没有开放月：最近关账月之后没有可出表的月份（或数据截止日早于建账日）。</div>
+<p class="empty-note">请从上方选择已全部关账的区间。</p>
+{% elif not period %}
+<p class="empty-note">当前年度还没有已关账区间。完成月结后，这里才会出现可选的 19 个固定区间。</p>
+{% else %}
+
+{% if open_month_selected %}
+<div class="alert info" role="status">
+  <span class="badge open">未结账</span>
+  当前开放月 {{ period.key }}：仅含已过账凭证，数据截至 {{ period.end_date }}；关账后自动转为正式区间。
+</div>
+{% elif not period.available %}
+<div class="alert warn" role="alert">
+  该区间尚未全部关账：{{ period.disabled_reason }}。本页仍可查看核对底稿，但不可作为正式出表区间；关账后请重新查看。
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert error" role="alert">往来辅助账取数失败：{{ error }}</div>
+{% elif note %}
+<p class="empty-note">{{ note }}</p>
+{% elif result is none %}
+<p class="empty-note">没有可列示的往来辅助账数据。</p>
+{% elif not result.sections %}
+<p class="empty-note">该区间没有往来科目发生额或余额。</p>
+{% else %}
+
+{% if result.is_balanced %}
+<p class="check-ok" id="counterparty-check">
+  勾稽通过：每个控制科目的对象合计（含未归对象）期初、本期借方、本期贷方、期末四列都等于该科目总账余额。
+</p>
+{% else %}
+<div class="alert error" id="counterparty-check" role="alert">
+  <strong>勾稽差异：本表不可作为正式出表依据</strong>
+  <ul>
+    {% for section in result.unbalanced_sections %}
+    <li>
+      {{ section.code }} {{ section.name }}（{{ section.direction_label }}）：
+      期初 总账 {{ section.gl_opening_minor|money }} / 辅助 {{ section.subledger_opening_minor|money }} / 差异 {{ section.opening_difference_minor|money }}；
+      本期借方 总账 {{ section.gl_debit_minor|money }} / 辅助 {{ section.subledger_debit_minor|money }} / 差异 {{ section.debit_difference_minor|money }}；
+      本期贷方 总账 {{ section.gl_credit_minor|money }} / 辅助 {{ section.subledger_credit_minor|money }} / 差异 {{ section.credit_difference_minor|money }}；
+      期末 总账 {{ section.gl_closing_minor|money }} / 辅助 {{ section.subledger_closing_minor|money }} / 差异 {{ section.closing_difference_minor|money }}。
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted">差异已显式列示，未静默丢弃；请检查往来对象维度与科目匹配后再正式出表。</p>
+</div>
+{% endif %}
+
+{% for section in result.sections %}
+<section class="card" id="cp-section-{{ section.code }}">
+  <div class="card-head">
+    <h2>
+      <span class="code">{{ section.code }}</span> {{ section.name }}
+      <span class="badge info">{{ section.direction_label }}</span>
+      {% if section.has_unassigned %}<span class="badge">含未归对象</span>{% endif %}
+    </h2>
+    <span class="muted">
+      总账：期初 {{ section.gl_opening_minor|money }} · 借方 {{ section.gl_debit_minor|money }} · 贷方 {{ section.gl_credit_minor|money }} · 期末 {{ section.gl_closing_minor|money }}
+      {% if section.is_balanced %}
+      <span class="badge matched">与总账一致</span>
+      {% else %}
+      <span class="badge variance">差异 {{ section.closing_difference_minor|money }}</span>
+      {% endif %}
+    </span>
+  </div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ section.code }} {{ section.name }} 往来辅助账">
+    <table class="grid" id="cp-table-{{ section.code }}">
+      <thead>
+        <tr>
+          <th>对象（展开看凭证与摘要）</th>
+          <th class="num">期初</th>
+          <th class="num">本期借方</th>
+          <th class="num">本期贷方</th>
+          <th class="num">期末</th>
+          <th class="num">未结</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in section.rows %}{{ cp_row(row) }}{% endfor %}
+        {% if section.unassigned_row %}{{ cp_row(section.unassigned_row) }}{% endif %}
+      </tbody>
+      <tfoot>
+        <tr class="section-row">
+          <td>小计（含未归对象）</td>
+          <td class="num">{{ section.subledger_opening_minor|money }}</td>
+          <td class="num">{{ section.subledger_debit_minor|money }}</td>
+          <td class="num">{{ section.subledger_credit_minor|money }}</td>
+          <td class="num">{{ section.subledger_closing_minor|money }}</td>
+          <td class="num">{{ section.open_total_minor|money }}</td>
+        </tr>
+        <tr>
+          <td colspan="6" class="muted">
+            辅助合计与总账差异：期初 {{ section.opening_difference_minor|money }} · 借方 {{ section.debit_difference_minor|money }} · 贷方 {{ section.credit_difference_minor|money }} · 期末 {{ section.closing_difference_minor|money }}；
+            差额正常为 0，非 0 时本表不可正式出表。
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+{% endfor %}
+
+<p class="muted">
+  本期实际取数 {{ period.actual_start_date }} 至 {{ period.end_date }}（{{ period.key }}）
+  {% if open_month_selected %} · 未结账 · 只含已过账凭证{% endif %}
+  · 金额单位：元，库内一律整数分。
+  未归对象行是没有客户/供应商维度的往来分录，金额照常参与小计，不静默丢弃；
+  未结金额只统计确认分录（正常方向、非冲销，已被冲销的确认不计）减已结算金额，期初历史确认分录的未结余额同样计入；未归对象行的未结金额只能按分录汇总，无法按对象核销。
+</p>
+{% endif %}
+{% endif %}
+{% endblock %}

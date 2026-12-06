@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}下钻 {{ section_label }} {{ row.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ section_label }} · {{ row.code }} {{ row.label }}</h1>
+    {% if account_name %}<p>{{ account_name }}</p>{% endif %}
+    <p class="muted">
+      {{ range_label }} · 类别：{{ {'basic': '基础行', 'aggregate': '汇总行', 'calculated': '计算行'}.get(row.kind, row.kind) }}
+      {% if mapping_version_id %} · 映射版本 v{{ mapping_version_id }}{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary small" href="{{ report_url }}">返回报表</a>
+    <a class="btn secondary small" href="{{ url_for('web.report_hub') }}">旧版报表目录</a>
+    <a class="btn secondary small" href="{{ url_for('reports_v2.report_home') }}">财务报表</a>
+  </div>
+</div>
+
+{% if not error %}
+  {% if drill %}
+  <div class="check-{{ 'ok' if consistent else 'bad' }}" id="drill-check">
+    明细合计 {{ drill.total_minor|money }} {{ '=' if consistent else '≠' }} {{ '科目金额' if account_name else '行金额' }} {{ row_amount|money }}
+    {% if consistent %}
+      （一致{% if drill.lines %}，{{ drill.lines|length }} 行分录{% endif %}）
+    {% else %}
+      （差异 {{ difference|money }} 元，请检查映射版本与统计区间）
+    {% endif %}
+  </div>
+
+  {% if drill.lines %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>日期</th>
+        <th>凭证号</th>
+        <th>类型</th>
+        <th>科目</th>
+        <th class="num">借方</th>
+        <th class="num">贷方</th>
+        <th class="num">报表金额</th>
+        <th>备注</th>
+        <th>对象</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in drill.lines %}
+      <tr>
+        <td class="nowrap">{{ line.posting_date }}</td>
+        <td class="nowrap"><a href="{{ url_for('web.voucher_detail', voucher_id=line.voucher_id) }}">{{ line.number }}</a></td>
+        <td class="nowrap">{{ VOUCHER_KIND_LABELS.get(line.kind, line.kind) }}</td>
+        <td><span class="code">{{ line.account_code }}</span> {{ line.account_name }}</td>
+        <td class="num">{{ line.debit_minor|money if line.debit_minor else "" }}</td>
+        <td class="num">{{ line.credit_minor|money if line.credit_minor else "" }}</td>
+        <td class="num"><span class="amount{{ ' negative' if line.signed_minor < 0 else '' }}">{{ line.signed_minor|money }}</span></td>
+        <td>{{ line.memo or "" }}</td>
+        <td>{{ line.object_code or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="6">明细合计</td>
+        <td class="num">{{ drill.total_minor|money }}</td>
+        <td colspan="2"></td>
+      </tr>
+    </tfoot>
+  </table>
+  <p class="muted">{% if account_name %}
+    科目金额取自同期利润表费用明细，已按报表映射折算。
+    {% else %}
+    「报表金额」已按行的正常方向与映射 sign 折算；明细合计与行金额在同一区间、同一映射版本下必须一致。
+    {% endif %}
+  </p>
+  {% else %}
+  <p class="empty-note">该行在统计区间内没有已记账分录；行金额 {{ row_amount|money }} 元。</p>
+  {% endif %}
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,207 @@
+/* Motion tokens shared by every Flask page. */
+:root {
+  --motion-fast: 120ms;
+  --motion-standard: 180ms;
+  --motion-expand: 220ms;
+  --motion-enter: 250ms;
+  --motion-chart: 500ms;
+  --motion-exit: var(--motion-standard);
+  --motion-ease: cubic-bezier(.25, .8, .25, 1);
+  --motion-page-offset: 6px;
+  --motion-popup-offset: 4px;
+  --motion-card-lift: 1px;
+  --motion-press: .98;
+  --motion-focus: #175dcc;
+  --motion-card-shadow: 0 3px 12px #22314c14;
+}
+
+.app-shell :where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--motion-focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A table is already fully available on arrival. Only its header gets motion. */
+  .page-body:not(:has(table:not(.compact))),
+  .page-body:has(table:not(.compact)) > .page-head {
+    animation: page-enter var(--motion-standard) var(--motion-ease) both;
+  }
+
+  .app-shell :is(.btn, button, input[type="submit"], .report-tabs a, .nav-item, summary),
+  .app-shell :is(input, select, textarea) {
+    transition: background-color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease);
+  }
+
+  .app-shell :is(button, input[type="submit"], .btn[href]):active:not(:disabled) {
+    transform: scale(var(--motion-press));
+  }
+
+  .app-shell :is(input[type="checkbox"], input[type="radio"]):active:not(:disabled) {
+    transform: scale(var(--motion-press));
+  }
+
+  .app-shell :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--primary);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.report-card, .ledger-directory-item) {
+      transition: border-color var(--motion-fast) var(--motion-ease),
+        box-shadow var(--motion-standard) var(--motion-ease),
+        transform var(--motion-standard) var(--motion-ease);
+    }
+    :is(.report-card, .ledger-directory-item):hover {
+      box-shadow: var(--motion-card-shadow);
+      transform: translateY(calc(-1 * var(--motion-card-lift)));
+    }
+  }
+
+  .app-shell table tbody tr > td, .flow-row, .account-row, .todo-row {
+    transition: background-color var(--motion-fast) var(--motion-ease);
+  }
+
+  :is(.account-row, .todo-row):hover { background-color: var(--bg-hover); }
+
+  .nav-motion .sidebar {
+    transition: width var(--motion-expand) var(--motion-ease), box-shadow var(--motion-expand) var(--motion-ease);
+  }
+  .nav-motion .app-frame {
+    transition: margin-left var(--motion-expand) var(--motion-ease);
+  }
+  .nav-motion .app-topbar {
+    transition: padding-left var(--motion-expand) var(--motion-ease);
+  }
+  .nav-motion .sidebar .nav-item > span {
+    position: absolute;
+    inset-inline-start: 36px;
+    width: max-content;
+    height: auto;
+    clip-path: none;
+    opacity: 1;
+    transition: opacity var(--motion-standard) var(--motion-ease);
+  }
+  @media (min-width: 861px) {
+    .nav-motion.nav-collapsed .sidebar .nav-item > span { opacity: 0; transition-duration: var(--motion-fast); }
+  }
+  @media (max-width: 860px) {
+    .nav-motion:not(.nav-revealed) .sidebar .nav-item > span { opacity: 0; transition-duration: var(--motion-fast); }
+  }
+  .sidebar .nav-item { position: relative; }
+  .sidebar .nav-item::before {
+    content: "";
+    position: absolute;
+    inset: 25% auto 25% 0;
+    width: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0;
+    transform: scaleY(.8);
+    transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-standard) var(--motion-ease);
+  }
+  .sidebar .nav-item.active::before { opacity: 1; transform: none; }
+
+  .flash:is(.ok, .info), .motion-toast {
+    animation: popup-enter var(--motion-standard) var(--motion-ease) both;
+  }
+  .motion-toast[data-state="closing"] {
+    animation: popup-enter var(--motion-fast) var(--motion-ease) reverse both;
+  }
+  .motion-tooltip { animation: surface-enter var(--motion-fast) var(--motion-ease) both; }
+
+  /* Native details stays responsible for click, focus, and keyboard behavior. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size var(--motion-exit) var(--motion-ease),
+        opacity var(--motion-fast) var(--motion-ease),
+        content-visibility var(--motion-exit) allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition-duration: var(--motion-expand), var(--motion-standard), var(--motion-expand);
+    }
+  }
+  @supports not ((interpolate-size: allow-keywords) and selector(details::details-content)) {
+    details[open] > :not(summary) {
+      animation: surface-enter var(--motion-standard) var(--motion-ease);
+    }
+  }
+
+  /* Optional surfaces use the browser's native focus and dismissal behavior. */
+  dialog.motion-dialog, [popover].motion-popover {
+    opacity: 0;
+    transform: scale(var(--motion-press));
+    transition: opacity var(--motion-exit) var(--motion-ease),
+      transform var(--motion-exit) var(--motion-ease),
+      display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+  [popover].motion-popover { transform: translateY(calc(-1 * var(--motion-popup-offset))); }
+  dialog.motion-dialog.motion-drawer { transform: translateX(100%); }
+  dialog.motion-dialog[open], [popover].motion-popover:popover-open {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--motion-enter);
+  }
+  dialog.motion-dialog::backdrop {
+    opacity: 0;
+    transition: opacity var(--motion-exit) var(--motion-ease),
+      display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+  dialog.motion-dialog[open]::backdrop { opacity: 1; transition-duration: var(--motion-enter); }
+  @starting-style {
+    dialog.motion-dialog[open] { opacity: 0; transform: scale(var(--motion-press)); }
+    dialog.motion-dialog.motion-drawer[open] { transform: translateX(100%); }
+    dialog.motion-dialog[open]::backdrop { opacity: 0; }
+    [popover].motion-popover:popover-open { opacity: 0; transform: translateY(calc(-1 * var(--motion-popup-offset))); }
+  }
+
+  .motion-charts-enter .trend-line, .motion-charts-enter .motion-ring {
+    stroke-dasharray: 1;
+    animation: chart-draw var(--motion-chart) var(--motion-ease) both;
+  }
+  .motion-charts-enter :is(.trend-area, .trend-dot) {
+    animation: surface-enter var(--motion-chart) var(--motion-ease) both;
+  }
+  .motion-charts-enter .cash-track i {
+    transform-origin: left center;
+    animation: chart-grow var(--motion-chart) var(--motion-ease) both;
+  }
+  .motion-charts-enter .cash-track .outflow { transform-origin: right center; }
+}
+
+/* Reserve dimensions only for components that really load asynchronously. */
+.motion-skeleton {
+  min-block-size: var(--placeholder-height, 3rem);
+  border-radius: var(--radius-control);
+  background: var(--neutral-bg);
+}
+
+@keyframes page-enter {
+  from { opacity: .75; transform: translateY(var(--motion-page-offset)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes popup-enter {
+  from { opacity: 0; transform: translateY(var(--motion-popup-offset)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes surface-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes chart-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes chart-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}人生台账{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>人生台账</h1><p class="muted">按业务查看履约进度、账务与原始凭据。</p></div>
+  <a class="btn secondary" href="{{ url_for('web.object_list') }}">台账对象余额</a>
+</div>
+
+<nav class="ledger-directory" aria-label="专业台账">
+  {% for label, copy, endpoint, icon in [
+    ('房租合同', '合同条款、付款与计提', 'web.rent_contract_list', 'house'),
+    ('分期付款', '期次与剩余本金', 'web.installment_list', 'credit-card'),
+    ('信用卡明细', '已出账与未出账消费', 'web.card_transaction_list', 'list'),
+    ('辅助账勾稽', '核对台账及总账差异', 'web.auxiliary_reconciliation', 'check')
+  ] %}
+  <a class="ledger-directory-item" href="{{ url_for(endpoint) }}">
+    <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"></use></svg></span>
+    <span><strong>{{ label }}</strong><small>{{ copy }}</small></span>
+    <span class="ledger-arrow" aria-hidden="true">›</span>
+  </a>
+  {% endfor %}
+</nav>
+
+<section class="card ledger-records">
+<div class="card-head">
+  <h2>资产与债务对象</h2>
+  <div class="quick-links">
+    <a href="{{ url_for('web.ledger_generate') }}">月度生成</a>
+    <a href="{{ url_for('web.draft_list') }}">草稿凭证</a>
+  </div>
+</div>
+{% if items %}
+<div class="table-wrap">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>编号</th>
+      <th>名称</th>
+      <th>类型</th>
+      <th>关键参数</th>
+      <th>状态</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="code"><a href="{{ url_for('web.ledger_detail', object_id=item.object.id) }}">{{ item.object.code }}</a></td>
+      <td><a href="{{ url_for('web.ledger_detail', object_id=item.object.id) }}">{{ item.object.name }}</a></td>
+      <td class="nowrap">
+        {% if item.kind %}
+          {{ LEDGER_KIND_LABELS.get(item.kind, item.kind) }}
+        {% else %}
+          {{ OBJECT_TYPE_LABELS.get(item.object.object_type, item.object.object_type) }}<span class="tag">无子卡</span>
+        {% endif %}
+      </td>
+      <td class="param-list">
+        {% for label, value in item.params %}
+        <span class="param"><span class="muted">{{ label }}</span>{{ value }}</span>
+        {% endfor %}
+        {% if not item.params %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td>
+        <span class="badge {{ 'open' if item.object.is_active else 'closed' }}">{{ "启用" if item.object.is_active else "停用" }}</span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">还没有资产、债务或预付对象。</p>
+{% endif %}
+</section>
+
+{% if coverage %}
+<section class="card">
+  <h2>纳入台账管理的科目</h2>
+  <p class="muted">对象合计 + 未分配 = 同口径科目总额；未分配金额必须显式单列，不能静默忽略。</p>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>科目</th>
+        <th class="num">科目总额</th>
+        <th class="num">对象合计</th>
+        <th class="num">未分配</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in coverage %}
+      <tr>
+        <td><span class="code">{{ row.code }}</span> {{ row.name }}</td>
+        <td class="num">{{ row.total_signed|money }}</td>
+        <td class="num">{{ row.assigned_signed|money }}</td>
+        <td class="num">
+          <span class="amount{{ ' negative' if row.unassigned_signed else '' }}">{{ row.unassigned_signed|money }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

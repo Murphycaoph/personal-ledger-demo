@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% macro signed_balance(value) %}{{ "借" if value >= 0 else "贷" }} {{ value|abs|money }}{% endmacro %}
+{% block title %}科目明细 {{ account.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>科目明细：{{ account.code }} {{ account.name }}</h1>
+    <p class="muted">
+      {{ ACCOUNT_TYPE_LABELS.get(account.type, account.type) }} ·
+      {{ "末级科目" if account.is_leaf else "汇总科目，含全部下级" }} ·
+      {{ "已启用" if account.is_active else "未启用" }}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.journal_list') }}">序时账</a>
+    <a class="btn secondary" href="{{ url_for('reports_v2.report_home') }}">财务报表</a>
+  </div>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.account_ledger_page', account_id=account.id) }}">
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if data %}
+<section class="summary">
+  <div class="item">
+    <span class="label">期初余额</span>
+    <span class="value">{{ signed_balance(data.opening_signed) }}</span>
+  </div>
+  <div class="item">
+    <span class="label">本期借方发生</span>
+    <span class="value">{{ data.period_debit|money }}</span>
+  </div>
+  <div class="item">
+    <span class="label">本期贷方发生</span>
+    <span class="value">{{ data.period_credit|money }}</span>
+  </div>
+  <div class="item">
+    <span class="label">期末余额</span>
+    <span class="value">{{ signed_balance(data.closing_signed) }}</span>
+  </div>
+</section>
+
+{% if data.rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="账户明细">
+<table class="grid">
+  <thead>
+    <tr>
+      <th>日期</th>
+      <th>凭证号</th>
+      <th>类型</th>
+      <th>摘要</th>
+      <th>备注</th>
+      <th class="num">借方</th>
+      <th class="num">贷方</th>
+      <th class="num">余额</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in data.rows %}
+    <tr>
+      <td class="nowrap">{{ row.posting_date }}</td>
+      <td class="nowrap"><a href="{{ url_for('web.voucher_detail', voucher_id=row.voucher_id) }}">{{ row.number }}</a></td>
+      <td class="nowrap">{{ VOUCHER_KIND_LABELS.get(row.kind, row.kind) }}</td>
+      <td>{{ row.description or "" }}</td>
+      <td>{{ row.memo or "" }}</td>
+      <td class="num">{{ row.debit_minor|money if row.debit_minor else "" }}</td>
+      <td class="num">{{ row.credit_minor|money if row.credit_minor else "" }}</td>
+      <td class="num" id="running-{{ row.entry_id }}">{{ signed_balance(row.running_signed) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="5">本期合计 / 期末余额</td>
+      <td class="num">{{ data.period_debit|money }}</td>
+      <td class="num">{{ data.period_credit|money }}</td>
+      <td class="num">{{ signed_balance(data.closing_signed) }}</td>
+    </tr>
+  </tfoot>
+</table>
+</div>
+{% else %}
+<p class="empty-note">该区间没有发生额，只有期初余额 {{ signed_balance(data.opening_signed) }}。</p>
+{% endif %}
+{% elif not error %}
+<p class="empty-note">没有可展示的科目明细。</p>
+{% endif %}
+{% endblock %}

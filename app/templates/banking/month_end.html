@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}银行月结{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>银行月结</h1>
+  <p class="muted">门禁：截至关账日导入的流水全部落账、本期无草稿、全部纳管账户对账覆盖整月且按当前账簿重算一致；通过后结转损益并关账。</p>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.banking_month_end') }}">
+  <label>账户
+    <select name="account_id">
+      {% for item in accounts %}
+      <option value="{{ item.id }}" {{ "selected" if account and item.id == account.id else "" }}>{{ item.code }} {{ item.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查看</button>
+</form>
+
+{% if summary %}
+<section class="card">
+  <h2>{{ summary.year }} 年 {{ summary.month }} 月 · {{ account.code }} {{ account.name }}</h2>
+  <div class="stat-grid">
+    <div class="stat"><span class="muted">本期流水</span><strong>{{ summary.total }}</strong></div>
+    <div class="stat"><span class="muted">待落账</span><strong>{{ summary.pending_raws }}</strong></div>
+    <div class="stat"><span class="muted">草稿</span><strong>{{ summary.drafts }}</strong></div>
+    <div class="stat"><span class="muted">对账</span><strong>{{ summary.reconciliation.status if summary.reconciliation else "未对账" }}</strong></div>
+  </div>
+  {% if summary.reconciliation %}
+  <p class="muted">
+    账单期末 {{ summary.reconciliation.statement_balance_minor|money }} ·
+    账面 {{ summary.reconciliation.book_balance_minor|money }} ·
+    差异 {{ summary.reconciliation.difference_minor|money }} ·
+    在途 {{ summary.reconciliation.in_transit_minor|money }}
+  </p>
+  {% endif %}
+  {% if summary.coverage %}
+  <p class="muted">
+    对账覆盖 {{ summary.coverage.period_start.isoformat() }} 至 {{ summary.coverage.period_end.isoformat() }}：
+    {% if summary.coverage.covered %}整月已覆盖且按当前账簿重算一致{% else %}未覆盖整月或记录已过期{% endif %}
+    {% if summary.coverage.stale_records %}（{{ summary.coverage.stale_records|length }} 条记录不能用于覆盖）{% endif %}
+  </p>
+  {% endif %}
+  {% if summary.issues %}
+  <ul class="alert warn">
+    {% for issue in summary.issues %}<li>{{ issue }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if summary.period and summary.period.status == "closed" %}
+  <p class="check-ok">该期间已关账。</p>
+  {% elif summary.ready %}
+  <form method="post" action="{{ url_for('web.banking_month_end', account_id=account.id, start=start_text, end=end_text) }}">
+    <button class="btn" type="submit">结转损益并关账</button>
+  </form>
+  {% else %}
+  <p class="alert warn">门禁未通过：先处理流水、过账草稿，并让账户对账覆盖整月且重算一致。</p>
+  {% endif %}
+</section>
+{% else %}
+<p class="muted">没有可用账户。</p>
+{% endif %}
+
+{% if readiness %}
+<section class="card">
+  <div class="card-head">
+    <h2>全部纳管账户</h2>
+    <span class="muted">关账截止日 {{ readiness.period_end.isoformat() }}</span>
+  </div>
+  {% if readiness.accounts %}
+  <div class="table-wrap">
+    <table class="compact">
+      <thead>
+        <tr><th>账户</th><th>范围</th><th class="right">本期流水</th><th class="right">待落账</th><th>对账覆盖</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        {% for item in readiness.accounts %}
+        <tr>
+          <td>{{ item.account_code }} {{ item.account_name }}</td>
+          <td>{{ "必须对账" if item.scope == "required" else ("自动纳管" if item.scope == "auto" else "未纳管") }}</td>
+          <td class="right num">{{ item.total }}</td>
+          <td class="right num">{{ item.pending_count }}</td>
+          <td>
+            {{ item.coverage_label }}
+            {% if item.coverage and item.coverage.stale_records %}（{{ item.coverage.stale_records|length }} 条记录已过期）{% endif %}
+          </td>
+          <td>
+            {% if item.ready %}<span class="check-ok">就绪</span>{% else %}<span class="alert warn">未就绪 {{ item.issues|length }} 项</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if readiness.issues %}
+  <ul class="muted">
+    {% for issue in readiness.issues %}<li>{{ issue }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <p class="muted">截至关账日没有已导入流水的账户，也没有配置必须对账的账户；本月不要求银行对账。</p>
+  {% endif %}
+  {% if readiness.ready %}
+  <p class="check-ok">银行流水与对账门禁已通过。</p>
+  {% else %}
+  <p class="alert warn">银行流水与对账门禁未通过：{{ readiness.blockers|join("；") }}</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

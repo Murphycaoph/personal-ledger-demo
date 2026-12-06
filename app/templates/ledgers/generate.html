@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}月度生成{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>月度生成</h1>
+  <p class="muted">按台账参数生成折旧、摊销、借款利息草稿；同期间重复生成不会重复出凭证，草稿需人工复核后过账。</p>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.ledger_generate') }}">
+  <label>年份 <input type="number" name="year" value="{{ year }}" min="2000" max="9999" required></label>
+  <label>月份 <input type="number" name="month" value="{{ month }}" min="1" max="12" required></label>
+  <button class="btn" type="submit">查看</button>
+  <a class="btn secondary small" href="{{ url_for('web.draft_list') }}">草稿凭证</a>
+  <a class="btn secondary small" href="{{ url_for('web.ledger_list') }}">台账列表</a>
+</form>
+
+<form method="post" action="{{ url_for('web.ledger_generate') }}" class="card">
+  <input type="hidden" name="year" value="{{ year }}">
+  <input type="hidden" name="month" value="{{ month }}">
+  <p>为 <strong>{{ year }} 年 {{ month }} 月</strong> 生成折旧 / 摊销 / 借款利息草稿。</p>
+  <button class="btn" type="submit">生成草稿</button>
+</form>
+
+<section class="card">
+  <h2>生成记录（{{ year }} 年 {{ month }} 月）</h2>
+  {% if run_rows %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>规则</th>
+        <th>台账</th>
+        <th>状态</th>
+        <th class="num">金额（元）</th>
+        <th>凭证</th>
+        <th>说明</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in run_rows %}
+      <tr>
+        <td class="nowrap">{{ GENERATION_RULE_LABELS.get(row.run.rule, row.run.rule) }}</td>
+        <td>
+          {% if row.object %}
+          <a href="{{ url_for('web.ledger_detail', object_id=row.object.id) }}">{{ row.object.code }} {{ row.object.name }}</a>
+          {% else %}—{% endif %}
+        </td>
+        <td class="nowrap">
+          <span class="badge {{ 'open' if row.run.status == 'draft' else 'closed' }}">{{ GENERATION_STATUS_LABELS.get(row.run.status, row.run.status) }}</span>
+        </td>
+        <td class="num">{{ row.amount|money }}</td>
+        <td class="nowrap">
+          {% if row.voucher %}
+          <a href="{{ url_for('web.voucher_detail', voucher_id=row.voucher.id) }}">#{{ row.voucher.id }}（{{ "草稿" if row.voucher.status == "draft" else "已过账" }}）</a>
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ row.run.message or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">该月还没有生成记录。点击上面的「生成草稿」。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}编辑草稿 {{ voucher.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>编辑草稿 {{ voucher.id }}</h1>
+  <p class="muted">
+    草稿不进入报表；调整金额后保存，再回草稿页过账。
+    {% if generated %}这是月度生成草稿：记账日期和台账对象由生成计划决定，不能在这里改动；金额应与「应计 − 已计」的剩余额度一致。{% endif %}
+  </p>
+</div>
+
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+<form method="post" action="{{ url_for('web.draft_edit', voucher_id=voucher.id) }}">
+  <section class="card">
+    <div class="form-grid">
+      <label>记账日期
+        {% if generated %}
+        <input type="date" value="{{ voucher.posting_date }}" disabled>
+        <input type="hidden" name="posting_date" value="{{ voucher.posting_date }}">
+        {% else %}
+        <input type="date" name="posting_date" value="{{ voucher.posting_date }}" required>
+        {% endif %}
+      </label>
+      <label>摘要 <input type="text" name="description" value="{{ voucher.description or '' }}" maxlength="255"></label>
+    </div>
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>科目</th>
+          <th class="num">借方（元）</th>
+          <th class="num">贷方（元）</th>
+          <th>备注</th>
+          <th>对象</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td>
+            <span class="code">{{ line.account.code if line.account else "?" }}</span>
+            {{ line.account.name if line.account else "" }}
+            <input type="hidden" name="object_{{ line.entry.id }}" value="{{ line.object_code or '' }}">
+          </td>
+          <td class="num"><input type="text" name="debit_{{ line.entry.id }}" value="{{ line.debit_text }}" inputmode="decimal"></td>
+          <td class="num"><input type="text" name="credit_{{ line.entry.id }}" value="{{ line.credit_text }}" inputmode="decimal"></td>
+          <td><input type="text" name="memo_{{ line.entry.id }}" value="{{ line.entry.memo or '' }}" maxlength="255"></td>
+          <td>{{ line.object_code or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="form-actions">
+      <button class="btn" type="submit">保存草稿</button>
+      <a class="btn secondary" href="{{ url_for('web.draft_list') }}">返回草稿列表</a>
+    </div>
+  </section>
+</form>
+
+<form method="post" action="{{ url_for('web.draft_discard', voucher_id=voucher.id) }}">
+  <button class="btn danger" type="submit">废弃这张草稿</button>
+</form>
+{% endblock %}

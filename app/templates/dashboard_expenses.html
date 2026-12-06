@@ -1,0 +1,46 @@
+<section class="card overview-expenses" aria-labelledby="overview-expenses-title">
+  <div class="card-head">
+    <h2 id="overview-expenses-title">各月消费一览</h2>
+    <form class="overview-expense-filter" method="get" action="{{ url_for('web.index', _anchor='overview-expenses-title') }}">
+      <input type="hidden" name="metric" value="{{ trend_metric }}">
+      <input type="hidden" name="window" value="{{ trend_window }}">
+      <input type="hidden" name="payment_month" value="{{ payment_month }}">
+      <label for="overview-expense-month">月份</label>
+      <select id="overview-expense-month" name="expense_month">
+        {% for key, month in expense_months.items() %}
+        <option value="{{ key }}"{% if key == expense_month %} selected{% endif %}>{{ month.strftime('%Y 年 %m 月') }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn secondary" type="submit">查看</button>
+    </form>
+  </div>
+  {% if expense_error %}
+  <p class="alert warn">月度费用取数异常。{{ expense_error }}</p>
+  {% elif expense %}
+  <p class="overview-expense-total">
+    <span>费用合计 <strong class="num {{ 'overview-red' if expense.total_minor else '' }}">{{ expense.total_minor|money }}</strong> 元</span>
+    <span class="muted">{{ '已关账' if expense.status == 'closed' else '未关账' }} · 截至 {{ expense.end }}</span>
+  </p>
+  {% if expense.accounts %}
+  {% set bounds = namespace(peak=1, signed=false) %}
+  {% for account in expense.accounts %}
+    {% set bounds.peak = [bounds.peak, account.amount_minor|abs]|max %}
+    {% if account.amount_minor < 0 %}{% set bounds.signed = true %}{% endif %}
+  {% endfor %}
+  <ul class="overview-expense-list" aria-label="费用科目柱状图">
+    {% for account in expense.accounts %}
+    {% set extent = (account.amount_minor|abs / bounds.peak * (50 if bounds.signed else 100))|round(3) %}
+    {% set origin = (50 - extent if account.amount_minor < 0 else 50) if bounds.signed else 0 %}
+    <li>
+      <a href="{{ url_for('web.report_drilldown_page', section='income_statement', row_code='X90', start=expense.start, end=expense.end, expense_account=account.code) }}" title="{{ account.code }} {{ account.label }}">{{ account.label }}<small class="muted">{{ account.code }}</small></a>
+      <span class="overview-expense-track {{ 'signed' if bounds.signed else '' }}" aria-hidden="true"><i class="{{ 'credit' if account.amount_minor < 0 else '' }}" style="--origin:{{ origin }}%;--extent:{{ extent }}%"></i></span>
+      <span class="num overview-red">{{ account.amount_minor|money }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if bounds.signed %}<p class="muted">零线左侧为冲回后的负数金额。</p>{% endif %}
+  {% else %}
+  <p class="empty-note">选中月份暂无费用科目净发生额。</p>
+  {% endif %}
+  {% endif %}
+</section>

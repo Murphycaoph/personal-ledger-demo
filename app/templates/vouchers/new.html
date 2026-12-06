@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}录入凭证{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>录入凭证</h1>
+  <p class="muted">金额以「元」输入，支持千分位（如 1,200.00）；每条分录只能填借方或贷方一方，借贷合计必须相等。</p>
+</div>
+
+<form method="post" action="{{ url_for('web.voucher_new') }}" class="card">
+  <div class="form-grid">
+    <label>记账日期
+      <input type="date" name="posting_date" value="{{ form.posting_date }}" required>
+    </label>
+    <label>业务日期（可选）
+      <input type="date" name="transaction_date" value="{{ form.transaction_date }}">
+    </label>
+    <label>凭证类型
+      <select name="kind">
+        {% for value, label in kind_choices %}
+        <option value="{{ value }}" {% if form.kind == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>摘要
+      <input type="text" name="description" value="{{ form.description }}" maxlength="255" placeholder="如：刷信用卡消费">
+    </label>
+  </div>
+
+  <table class="grid entry-grid">
+    <thead>
+      <tr>
+        <th>行</th>
+        <th>科目（启用且末级）</th>
+        <th class="num">借方（元）</th>
+        <th class="num">贷方（元）</th>
+        <th>备注</th>
+        <th>对象编号（可选）</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in form.rows %}
+      <tr>
+        <td class="nowrap">{{ row.index }}</td>
+        <td>
+          <select name="account_id_{{ row.index }}">
+            <option value="">— 选择科目 —</option>
+            {% for account in accounts %}
+            <option value="{{ account.id }}" {% if row.account_id == (account.id|string) %}selected{% endif %}>{{ account.code }} {{ account.name }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td class="num"><input type="text" inputmode="decimal" name="debit_{{ row.index }}" value="{{ row.debit }}" placeholder="0.00"></td>
+        <td class="num"><input type="text" inputmode="decimal" name="credit_{{ row.index }}" value="{{ row.credit }}" placeholder="0.00"></td>
+        <td><input type="text" name="memo_{{ row.index }}" value="{{ row.memo }}" maxlength="200"></td>
+        <td><input type="text" name="object_code_{{ row.index }}" value="{{ row.object_code }}" maxlength="20" placeholder="如 FA-0001"></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="muted">空行会被忽略；期初凭证只能记在建账日，且只能使用资产、负债和净资产科目。</p>
+  <div class="form-actions">
+    <button class="btn" type="submit">保存并记账</button>
+    <a class="btn secondary" href="{{ url_for('web.journal_list') }}">返回序时账</a>
+  </div>
+</form>
+{% endblock %}

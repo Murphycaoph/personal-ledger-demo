@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}导入账单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>导入账单</h1>
+  <p class="muted">首批支持一种银行 CSV 与一种信用卡 CSV；文件按 SHA-256 去重，流水按「账户 + 交易号」去重。</p>
+</div>
+
+<p>
+  <a class="btn secondary small" href="{{ url_for('web.import_batches') }}">批次列表</a>
+  <a class="btn secondary small" href="{{ url_for('web.import_transactions') }}">全部原始流水</a>
+</p>
+
+<form class="card" method="post" enctype="multipart/form-data" action="{{ url_for('web.import_page') }}">
+  <div class="form-grid">
+    <label>账单类型
+      <select name="source_kind" required>
+        <option value="bank">银行 CSV</option>
+        <option value="credit">信用卡 CSV</option>
+      </select>
+    </label>
+    <label>账户科目
+      <select name="account_id" required>
+        <option value="">— 选择账户 —</option>
+        {% for account in accounts %}
+        <option value="{{ account.id }}">{{ account.code }} {{ account.name }}{% if account.is_cash %}（现金）{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>CSV 文件
+      <input type="file" name="file" accept=".csv,text/csv" required>
+    </label>
+  </div>
+  <p class="muted">
+    银行列：交易日期 / 交易时间 / 交易类型 / 交易对手 / 交易摘要 / 收入 / 支出 / 余额 / 交易流水号；
+    信用卡列：交易日 / 入账日 / 交易描述 / 金额 / 收支方向 / 流水号。编码支持 UTF-8 与 GBK。
+  </p>
+  <button class="btn" type="submit">上传并解析</button>
+</form>
+{% endblock %}

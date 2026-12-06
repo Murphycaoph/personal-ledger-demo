@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}个人账簿{% endblock %} · Personal Ledger</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='motion.css') }}">
+</head>
+<body>
+<a class="skip-link" href="#content">跳到主要内容</a>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="sidebar-brand" href="{{ url_for('web.index') }}">
+      <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+      <span class="brand-copy"><strong>Personal Ledger</strong><small>个人账簿</small></span>
+    </a>
+
+    <nav class="sidebar-nav" aria-label="主导航">
+      <div class="nav-group">
+        <a class="nav-item {% if request.path == '/' %}active{% endif %}" href="{{ url_for('web.index') }}">
+          <svg class="icon"><use href="#i-home"></use></svg><span>财务总览</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/inbox') %}active{% endif %}" href="{{ url_for('web.pending_inbox') }}">
+          <svg class="icon"><use href="#i-inbox"></use></svg><span>智能收件箱</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/banking') and request.path != '/banking/month-end' %}active{% endif %}" href="{{ url_for('web.banking_page') }}">
+          <svg class="icon"><use href="#i-bank"></use></svg><span>银行工作台</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-title">账务结果</div>
+        <a class="nav-item {% if request.path.startswith('/reports/v2') %}active{% endif %}" href="{{ url_for('reports_v2.report_home') }}">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>财务报表</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/reports/counterparties') %}active{% endif %}" href="{{ url_for('reports_v2.counterparty_ledger_page') }}">
+          <svg class="icon"><use href="#i-wallet"></use></svg><span>往来辅助账</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/vouchers') %}active{% endif %}" href="{{ url_for('web.journal_list') }}">
+          <svg class="icon"><use href="#i-book"></use></svg><span>凭证与序时账</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/reports/projects') %}active{% endif %}" href="{{ url_for('life.project_balance_page') }}">
+          <svg class="icon"><use href="#i-layers"></use></svg><span>项目核算辅助余额表</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-title">人生台账</div>
+        <a class="nav-item {% if request.path == '/life' or request.path.startswith('/objects') %}active{% endif %}" href="{{ url_for('life.life_index') }}">
+          <svg class="icon"><use href="#i-layers"></use></svg><span>人生台账总览</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/ledgers/rent') %}active{% endif %}" href="{{ url_for('web.rent_contract_list') }}">
+          <svg class="icon"><use href="#i-house"></use></svg><span>房租合同</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/ledgers/installments') %}active{% endif %}" href="{{ url_for('web.installment_list') }}">
+          <svg class="icon"><use href="#i-credit-card"></use></svg><span>分期付款</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/ledgers/card-transactions') %}active{% endif %}" href="{{ url_for('web.card_transaction_list') }}">
+          <svg class="icon"><use href="#i-list"></use></svg><span>信用卡明细</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-title">总结与报告</div>
+        <a class="nav-item {% if request.args.get('kind') == 'quarterly' %}active{% endif %}" href="{{ url_for('reports_archive.archive_list', kind='quarterly') }}">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>季度总结</span>
+        </a>
+        <a class="nav-item {% if request.args.get('kind') == 'half' %}active{% endif %}" href="{{ url_for('reports_archive.archive_list', kind='half') }}">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>半年度总结</span>
+        </a>
+        <a class="nav-item {% if request.args.get('kind') == 'annual' %}active{% endif %}" href="{{ url_for('reports_archive.archive_list', kind='annual') }}">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>年度总结</span>
+        </a>
+        <a class="nav-item {% if request.path.startswith('/reports/archive') and not request.args.get('kind') %}active{% endif %}" href="{{ url_for('reports_archive.archive_list') }}">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>报告归档</span>
+        </a>
+      </div>
+    </nav>
+
+    {% if ledger %}
+    <div class="sidebar-footer">
+      <div class="ledger-badge">{{ ledger.name }}</div>
+      <div class="ledger-meta">{{ ledger.base_currency }} · 建账 {{ ledger.opening_date }}</div>
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="app-frame">
+    <header class="app-topbar">
+      <button class="icon-button" type="button" id="nav-toggle" aria-label="切换主导航" aria-controls="sidebar" aria-expanded="true">
+        <svg class="icon"><use href="#i-menu"></use></svg>
+      </button>
+      <div class="breadcrumb">
+        {% if ledger %}<a href="{{ url_for('web.index') }}">{{ ledger.name }}</a><span class="sep" aria-hidden="true">/</span>{% endif %}
+        <strong>{{ self.title() }}</strong>
+      </div>
+      <div class="topbar-right">
+        {% if ledger %}<span class="topbar-chip">本位币 {{ ledger.base_currency }}</span>{% endif %}
+      </div>
+    </header>
+
+    <main class="app-content" id="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+      <div class="page-body">{% block content %}{% endblock %}</div>
+      <footer class="app-footer">本地个人复式记账 · 页面金额单位为元，库内一律整数分</footer>
+    </main>
+  </div>
+</div>
+
+<svg class="svg-sprite" aria-hidden="true">
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 13h4l2 3h4l2-3h4"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="m3 9 9-5 9 5M5 9v9m4-9v9m6-9v9m4-9v9M3 21h18"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2Z"/><circle cx="17" cy="14" r="1"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2Zm2 12h13M8 7h7"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4m0 16h16M8 16v-5m4 5V7m4 9v-3"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14H4Zm4-4v4m8-4v4M4 10h16"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></symbol>
+  <symbol id="i-credit-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+</svg>
+
+<script>
+  (() => {
+    const toggle = document.getElementById('nav-toggle');
+    const compact = matchMedia('(max-width: 860px)');
+    const body = document.body;
+    const key = 'pl-sidebar-collapsed';
+    const refresh = () => toggle.setAttribute('aria-expanded', String(
+      compact.matches ? body.classList.contains('nav-revealed') : !body.classList.contains('nav-collapsed')
+    ));
+    try { body.classList.toggle('nav-collapsed', localStorage.getItem(key) === '1'); } catch {}
+    refresh();
+    toggle.addEventListener('click', () => {
+      body.classList.add('nav-motion');
+      if (compact.matches) {
+        body.classList.toggle('nav-revealed');
+      } else {
+        const collapsed = body.classList.toggle('nav-collapsed');
+        try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch {}
+      }
+      refresh();
+    });
+    compact.addEventListener('change', () => {
+      body.classList.remove('nav-revealed', 'nav-motion');
+      refresh();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && body.classList.contains('nav-revealed')) {
+        body.classList.remove('nav-revealed');
+        refresh();
+        toggle.focus();
+      }
+    });
+    const charts = document.querySelector('.overview');
+    if (charts && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      try {
+        const chartKey = 'pl-dashboard-motion-seen';
+        if (!sessionStorage.getItem(chartKey)) {
+          sessionStorage.setItem(chartKey, '1');
+          charts.classList.add('motion-charts-enter');
+        }
+      } catch {}
+    }
+  })();
+</script>
+</body>
+</html>

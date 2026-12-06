@@ -1,0 +1,80 @@
+{% from "reports_v2/_macros.html" import period_chip %}
+{% set available_periods = periods|selectattr('available')|list %}
+<section class="card period-picker" aria-labelledby="period-picker-title">
+  <details class="period-drawer">
+    <summary class="period-summary">
+      <span class="period-summary-label" id="period-picker-title">报表区间</span>
+      <strong>
+        {% if selected_period %}
+          {{ selected_period.key }} · {{ selected_period.label }}{% if selected_period.coverage_label %} · {{ selected_period.coverage_label }}{% endif %}
+        {% else %}
+          选择区间
+        {% endif %}
+      </strong>
+      <span class="period-summary-action">选择区间 <span aria-hidden="true">›</span></span>
+    </summary>
+    <div class="period-drawer-body">
+      <form class="inline-form" method="get" action="{{ url_for(picker_endpoint) }}">
+        <label>年份
+          <select name="year" aria-label="报表年份">
+            {% for year in year_options %}
+            <option value="{{ year }}"{% if year == selected_year %} selected{% endif %}>{{ year }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="btn secondary" type="submit">切换年份</button>
+        <span class="muted">只显示已全部关账、可出表的区间</span>
+      </form>
+
+      {% if open_month %}
+      <div class="period-group">
+        <p class="muted">当前期间</p>
+        <div class="quick-links" aria-label="当前开放月">
+          {% if open_month_selected %}
+          <span class="badge info" aria-current="true" title="{{ open_month.key }} 未结账，{{ open_month.data_cutoff_label }}">当前开放月（未结账）</span>
+          {% else %}
+          <a class="badge" href="{{ url_for(picker_endpoint, period='open') }}" title="{{ open_month.key }} 未结账，{{ open_month.data_cutoff_label }}">当前开放月（未结账）</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if available_periods %}
+        {% set months = available_periods|selectattr('kind', 'equalto', 'month')|list %}
+        {% set quarters = available_periods|selectattr('kind', 'equalto', 'quarter')|list %}
+        {% set halves = available_periods|selectattr('kind', 'equalto', 'half')|list %}
+        {% set years = available_periods|selectattr('kind', 'equalto', 'year')|list %}
+        {% if months %}
+        <div class="period-group">
+          <p class="muted">月份</p>
+          <div class="quick-links" aria-label="月份区间">
+            {% for period in months %}{{ period_chip(period, selected_key, picker_endpoint) }}{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        {% if quarters or halves or years %}
+        <div class="period-group">
+          <p class="muted">季度 / 半年 / 全年</p>
+          <div class="quick-links" aria-label="季度、半年与全年区间">
+            {% for period in quarters %}{{ period_chip(period, selected_key, picker_endpoint) }}{% endfor %}
+            {% for period in halves %}{{ period_chip(period, selected_key, picker_endpoint) }}{% endfor %}
+            {% for period in years %}{{ period_chip(period, selected_key, picker_endpoint) }}{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      {% else %}
+        <p class="empty-note">当前年份还没有已关账的可选区间。</p>
+      {% endif %}
+
+      {% if selected_period %}
+        {% if selected_period.comparison_suppressed %}
+        <p class="muted">{{ selected_period.not_comparable_reason or "起始年度不做环比" }}</p>
+        {% elif selected_period.prior_key %}
+        <p class="muted">{{ "上期可比" if selected_period.prior_available else "上期" }}：{{ selected_period.prior_key }}{% if not selected_period.prior_available %} · {{ selected_period.prior_disabled_reason }}{% endif %}</p>
+        {% else %}
+        <p class="muted">{{ selected_period.prior_disabled_reason or "无上期" }}</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </details>
+</section>

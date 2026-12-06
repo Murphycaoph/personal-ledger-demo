@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}辅助账勾稽 · Personal Ledger{% endblock %}
+{% block content %}
+<h1>辅助账勾稽</h1>
+<p class="muted">总账控制科目与辅助账逐项对照；关账前差异必须为 0。</p>
+<form method="get">
+  <label>截止日 <input type="date" name="end" value="{{ end }}" required></label>
+  <button type="submit">查询</button>
+</form>
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="辅助账勾稽">
+<table>
+  <thead><tr><th>组</th><th>项目</th><th>总账</th><th>辅助账</th><th>差异</th><th>说明</th></tr></thead>
+  <tbody>
+    {% for item in checks %}
+    <tr>
+      <td>{{ item.group }}</td>
+      <td>{{ item.label }}</td>
+      <td class="num">{{ item.gl_minor|money }}</td>
+      <td class="num">{{ item.aux_minor|money }}</td>
+      <td class="num">{{ item.difference_minor|money }}</td>
+      <td>{{ item.detail }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">当前没有需要勾稽的辅助账。</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p><strong>差异合计：{{ difference|money }}</strong></p>
+
+<section class="card">
+<h2>信用卡账单</h2>
+<p class="muted">账单日每月 12 日，窗口为上一个 12 日（不含）到本月 12 日（含）。账单必须有效核销才可关账；截止日后的未出账交易不阻断关账，但列为未出账负债。</p>
+{% if card_problems %}
+<div class="alert warn" role="status">
+  {% for problem in card_problems %}<div>{{ problem }}</div>{% endfor %}
+</div>
+{% endif %}
+{% if not card_statements and not card_unbilled_count %}
+<p class="empty-note">{% if card_account_count %}当前有 {{ card_account_count }} 个信用卡账户纳入对账，但没有已建账单或未出账交易。{% else %}当前没有纳入对账的信用卡账单或未出账交易。{% endif %}</p>
+{% else %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="信用卡账单">
+<table>
+  <thead>
+    <tr>
+      <th>卡账户</th>
+      <th>账单日</th>
+      <th>账单窗口</th>
+      <th class="num">应还金额</th>
+      <th class="num">有效核销</th>
+      <th class="num">差异</th>
+      <th>状态</th>
+      <th>有效核销凭证</th>
+      <th>到期日</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in card_statements %}
+    <tr>
+      <td>{{ item.card_account_code }} {{ item.card_account_name }}</td>
+      <td>{{ item.statement_date }}</td>
+      <td>{{ item.period_start }} ~ {{ item.period_end }}</td>
+      <td class="num">{{ item.amount_minor|money }}</td>
+      <td class="num">{{ item.effective_minor|money }}</td>
+      <td class="num">{{ item.difference_minor|money }}</td>
+      <td><span class="badge {{ 'matched' if item.status == 'matched' else ('variance' if item.status == 'variance' else 'open') }}">{{ card_status_labels.get(item.status, item.status) }}</span></td>
+      <td>{{ item.settlement_voucher_number or "—" }}</td>
+      <td>{{ item.due_date or "—" }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">当前没有已建信用卡账单。</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>未出账负债：<span class="num">{{ card_unbilled_minor|money }}</span> 元（{{ card_unbilled_count }} 笔）</p>
+{% endif %}
+</section>
+{% endblock %}

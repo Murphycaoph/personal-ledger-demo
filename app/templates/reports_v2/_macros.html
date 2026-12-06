@@ -1,0 +1,23 @@
+{% macro statement_tabs(active, period_key) -%}
+<nav class="report-tabs" aria-label="四张财务报表">
+  {% for endpoint, label, key in [
+    ('reports_v2.balance_sheet_page', '资产负债表', 'balance_sheet'),
+    ('reports_v2.income_statement_page', '利润表', 'income_statement'),
+    ('reports_v2.cash_flow_page', '现金流量表', 'cash_flow'),
+    ('reports_v2.net_assets_page', '净资产变动表', 'net_assets')
+  ] %}
+  <a class="{{ 'active' if active == key else '' }}" href="{% if period_key %}{{ url_for(endpoint, period=period_key) }}{% else %}{{ url_for(endpoint) }}{% endif %}">{{ label }}</a>
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro period_chip(period, selected_key, picker_endpoint) -%}
+{% set chip_title = period.coverage_label or period.disabled_reason %}
+{% if period.key == selected_key %}
+<span class="badge {{ 'info' if period.available else 'blocked' }}" aria-current="true"{% if chip_title %} title="{{ chip_title }}"{% endif %}>{{ period.label }}{% if not period.available %} · {{ period.disabled_reason }}{% endif %}</span>
+{% elif period.available %}
+<a class="badge" href="{{ url_for(picker_endpoint, period=period.key) }}"{% if chip_title %} title="{{ chip_title }}"{% endif %}>{{ period.label }}</a>
+{% else %}
+<span class="badge ignored" aria-disabled="true" title="{{ period.disabled_reason }}">{{ period.label }} · {{ period.disabled_reason }}</span>
+{% endif %}
+{%- endmacro %}

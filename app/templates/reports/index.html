@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}旧版报表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>旧版报表 <span class="badge info">兼容</span></h1>
+    <p class="muted">
+      按自定义日期/区间查询的四张旧版财务报表。此页已从主导航移除，
+      仅为「按日期查询（旧版）」等旧链接兼容保留；日常请使用按固定期间出表的
+      <a href="{{ url_for('reports_v2.report_home') }}">财务报表</a>。
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">前往财务报表</a>
+  </div>
+</div>
+
+<section class="report-directory" aria-labelledby="statements-title">
+  <h2 id="statements-title">旧版四张财务报表（按日期）</h2>
+  <div class="report-cards">
+    {% for name, description, endpoint, icon in [
+      ('资产负债表', '截至报告日有多少资产、负债和净资产。', 'web.balance_sheet_page', 'layers'),
+      ('个人利润表', '这段时间赚了多少、花了多少。', 'web.income_statement_page', 'chart'),
+      ('现金流量表', '现金从哪里来、流向哪里。', 'web.cash_flow_page', 'wallet'),
+      ('净资产变动表', '净资产为什么比期初增加或减少。', 'web.net_assets_page', 'up')
+    ] %}
+    <a class="report-card report-entry" href="{{ url_for(endpoint) }}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"></use></svg></span>
+      <strong>{{ name }}</strong>
+      <span>{{ description }}</span>
+      <span class="report-entry-arrow" aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="muted">旧版页使用自定义起止日期，不校验期间是否关账；正式出表请使用固定期间报表。</p>
+</section>
+
+<section class="report-directory" aria-labelledby="details-title">
+  <h2 id="details-title">账簿明细</h2>
+  <div class="report-cards">
+    <a class="report-card report-entry" href="{{ url_for('web.journal_list') }}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span>
+      <strong>序时账</strong>
+      <span>按记账日查看凭证分录及关联证据。</span>
+      <span class="report-entry-arrow" aria-hidden="true">→</span>
+    </a>
+  </div>
+</section>
+{% endblock %}

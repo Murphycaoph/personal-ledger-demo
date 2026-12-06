@@ -1,0 +1,20 @@
+{% macro report_tabs(active) -%}
+<nav class="report-tabs">
+  <a class="{{ 'active' if active == 'balance_sheet' else '' }}" href="{{ url_for('web.balance_sheet_page') }}">资产负债表</a>
+  <a class="{{ 'active' if active == 'income_statement' else '' }}" href="{{ url_for('web.income_statement_page') }}">个人利润表</a>
+  <a class="{{ 'active' if active == 'cash_flow' else '' }}" href="{{ url_for('web.cash_flow_page') }}">现金流量表</a>
+  <a class="{{ 'active' if active == 'net_assets' else '' }}" href="{{ url_for('web.net_assets_page') }}">净资产变动表</a>
+</nav>
+{%- endmacro %}
+
+{% macro amount(value) -%}
+<span class="amount{{ ' negative' if value < 0 else '' }}">{{ value|money }}</span>
+{%- endmacro %}
+
+{% macro report_summary(metrics) -%}
+<dl class="report-summary" aria-label="报表关键金额（元）">
+  {% for label, value in metrics %}
+  <div><dt>{{ label }}</dt><dd>{{ amount(value) }}</dd></div>
+  {% endfor %}
+</dl>
+{%- endmacro %}

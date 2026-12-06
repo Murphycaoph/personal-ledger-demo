@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}人生台账{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>人生台账</h1>
+    <p class="muted">统一入口：财务类台账直达现有专业页面，非财务领域按时间线记录。本页只读；记录性金额不生成凭证、不重复入账。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('reports_v2.report_home') }}">财务报表</a>
+    <a class="btn secondary" href="{{ url_for('life.project_balance_page') }}">项目余额表</a>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>财务台账</h2>
+    <span class="muted">资产与负债、房租、分期、信用卡；直达现有页面，不在这里新增或编辑。</span>
+  </div>
+  <nav class="ledger-directory" aria-label="财务台账固定入口">
+    {% for page in financial_pages %}
+    <a class="ledger-directory-item" href="{{ url_for(page.endpoint) }}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ page.icon }}"></use></svg></span>
+      <span>
+        <strong>{{ page.name }}</strong>
+        <small>{{ page.description }}</small>
+      </span>
+      <span class="ledger-arrow" aria-hidden="true">›</span>
+    </a>
+    {% endfor %}
+  </nav>
+
+  {% if financial %}
+  <div class="card-head">
+    <h3>已建财务领域时间线</h3>
+    <span class="muted">记录只引用凭证或台账对象，不重复入账。</span>
+  </div>
+  <nav class="ledger-directory" aria-label="已建财务领域时间线">
+    {% for entry in financial %}
+    <a class="ledger-directory-item" href="{{ url_for('life.life_domain', domain=entry.domain.domain) }}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ entry.icon }}"></use></svg></span>
+      <span>
+        <strong>{{ entry.domain.name }}</strong>
+        <small>{{ entry.description }}</small>
+        <small>{{ entry.domain.domain }} · {{ entry.record_count }} 条记录{% if not entry.domain.active %} · 已停用{% endif %}</small>
+      </span>
+      <span class="ledger-arrow" aria-hidden="true">›</span>
+    </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>非财务台账</h2>
+    <span class="muted">健康、学习、职业、旅行、家庭/关系、重大事件；目录固定显示，没有记录也可进入空时间线。</span>
+  </div>
+  <nav class="ledger-directory" aria-label="非财务领域">
+    {% for entry in non_financial %}
+    <a class="ledger-directory-item" href="{{ url_for('life.life_domain', domain=entry.domain.domain) }}">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ entry.icon }}"></use></svg></span>
+      <span>
+        <strong>{{ entry.domain.name }}</strong>
+        <small>{{ entry.description }}</small>
+        <small>
+          {%- if entry.has_ledger -%}
+          {{ entry.domain.domain }} · {{ entry.record_count }} 条记录{% if not entry.domain.active %} · 已停用{% endif %}
+          {%- else -%}
+          {{ entry.domain.domain }} · 默认领域 · 暂无记录
+          {%- endif -%}
+        </small>
+      </span>
+      <span class="ledger-arrow" aria-hidden="true">›</span>
+    </a>
+    {% endfor %}
+  </nav>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>近期记录</h2>
+    <span class="muted">最近 {{ recent_limit }} 条，按发生日期倒序。</span>
+  </div>
+  {% if recent_rows %}
+  <div class="table-wrap table-panel" tabindex="0" role="region" aria-label="近期人生台账记录">
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>日期</th>
+        <th>领域</th>
+        <th>标题</th>
+        <th>类型</th>
+        <th class="num">金额</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for record, domain in recent_rows %}
+      <tr>
+        <td class="nowrap">{{ record.occurred_on }}</td>
+        <td>
+          {% if domain %}
+          <a href="{{ url_for('life.life_domain', domain=domain.domain) }}">{{ domain.name }}</a>
+          {% else %}
+          <span class="muted">—</span>
+          {% endif %}
+        </td>
+        <td>{{ record.title }}</td>
+        <td>{{ record.category or "—" }}</td>
+        <td class="num">
+          {% if record.amount_minor is not none %}{{ record.amount_minor|money }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty-note">还没有事项记录。记录通过对话写入，本页只读。</p>
+  {% endif %}
+</section>
+{% endblock %}

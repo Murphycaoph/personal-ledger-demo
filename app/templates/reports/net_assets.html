@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "reports/_macros.html" import report_tabs, amount, report_summary %}
+{% block title %}净资产变动表{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>净资产变动表 <span class="badge info">旧版兼容</span></h1>
+    <p class="muted">期间净资产变动：期初 + 本年净收益 + 估值调整 + 直接调整 = 期末，期末与资产负债表净资产合计勾稽。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn secondary" href="{{ url_for('web.report_hub') }}">旧版报表目录</a>
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">财务报表（按期间）</a>
+  </div>
+</div>
+
+{{ report_tabs('net_assets') }}
+
+<form class="toolbar" method="get" action="{{ url_for('web.net_assets_page') }}">
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if result %}
+{% if check %}{{ report_summary([('期初净资产', check.opening), ('本年净收益', check.net_income), ('期末净资产', check.closing)]) }}{% endif %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="净资产变动表">
+<table class="grid report-table">
+  <thead>
+    <tr>
+      <th>行码</th>
+      <th>项目</th>
+      <th class="num">金额（元）</th>
+      <th>明细</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in result.rows %}
+    <tr id="row-{{ row.code }}" class="report-row {{ row.kind }} level-{{ row.level }}">
+      <td class="code">{{ row.code }}</td>
+      <td class="label">{{ row.label }}</td>
+      <td class="num">{{ amount(row.amount_minor) }}</td>
+      <td class="nowrap">
+        {% if drilldown_urls.get(row.code) %}<a href="{{ drilldown_urls[row.code] }}">明细</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if check %}
+<p class="check-ok">
+  勾稽通过：期初 {{ check.opening|money }} + 本年净收益 {{ check.net_income|money }}
+  + 估值调整 {{ check.valuation|money }} + 直接调整 {{ check.direct|money }}
+  = 期末净资产 {{ check.closing|money }}（与资产负债表 E90 一致）。
+</p>
+{% endif %}
+<p class="muted">统计区间 {{ result.start_date }} 至 {{ result.end_date }} · 映射版本 v{{ result.mapping_version_id }} · 金额单位：元。</p>
+{% else %}
+<p class="empty-note">该区间没有可列示的净资产变动数据。</p>
+{% endif %}
+{% endblock %}

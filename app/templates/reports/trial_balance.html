@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}科目余额表（旧版）{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>科目余额表 <span class="badge info">旧版兼容</span></h1>
+    <p class="muted">日期区间为闭区间；期初为起始日之前的累计借减贷，起始日等于建账日时并入当天期初凭证。发生额不含期初类凭证。父级科目行含下级小计，合计只加一级科目，避免父子重复。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn" href="{{ url_for('reports_v2.report_home') }}">财务报表（按期间）</a>
+    <a class="btn secondary" href="{{ url_for('web.journal_list') }}">序时账</a>
+  </div>
+</div>
+
+<div class="alert warn" role="status">
+  此页为旧版兼容查询，已从主导航和旧版报表入口移除；日常请使用按固定期间出表的
+  <a href="{{ url_for('reports_v2.report_home') }}">财务报表</a>。
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.trial_balance_page') }}">
+  <label>起始日 <input type="date" name="start" value="{{ start_text }}" required></label>
+  <label>结束日 <input type="date" name="end" value="{{ end_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if rows %}
+<div class="table-wrap table-panel" tabindex="0" role="region" aria-label="科目余额表">
+<table class="grid">
+  <thead>
+    <tr>
+      <th rowspan="2">科目编码</th>
+      <th rowspan="2">科目名称</th>
+      <th colspan="2" class="center">期初余额</th>
+      <th colspan="2" class="center">本期发生额</th>
+      <th colspan="2" class="center">期末余额</th>
+    </tr>
+    <tr>
+      <th class="num">借方</th>
+      <th class="num">贷方</th>
+      <th class="num">借方</th>
+      <th class="num">贷方</th>
+      <th class="num">借方</th>
+      <th class="num">贷方</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr id="account-{{ row.code }}" class="report-row level-{{ row.level }}">
+      <td class="code level-{{ row.level }}">{{ row.code }}</td>
+      <td>
+        <a href="{{ url_for('web.account_ledger_page', account_id=row.account_id, start=start_text, end=end_text) }}">{{ row.name }}</a>
+        {% if not row.is_leaf %}<span class="tag">汇总</span>{% endif %}
+      </td>
+      <td class="num">{{ (row.opening_signed if row.opening_signed > 0 else 0)|money }}</td>
+      <td class="num">{{ (-row.opening_signed if row.opening_signed < 0 else 0)|money }}</td>
+      <td class="num">{{ row.period_debit|money }}</td>
+      <td class="num">{{ row.period_credit|money }}</td>
+      <td class="num" id="closing-debit-{{ row.code }}">{{ (row.closing_signed if row.closing_signed > 0 else 0)|money }}</td>
+      <td class="num" id="closing-credit-{{ row.code }}">{{ (-row.closing_signed if row.closing_signed < 0 else 0)|money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="2">合计（仅一级科目）</td>
+      <td class="num">{{ totals.opening_debit|money }}</td>
+      <td class="num">{{ totals.opening_credit|money }}</td>
+      <td class="num">{{ totals.period_debit|money }}</td>
+      <td class="num">{{ totals.period_credit|money }}</td>
+      <td class="num">{{ totals.closing_debit|money }}</td>
+      <td class="num">{{ totals.closing_credit|money }}</td>
+    </tr>
+  </tfoot>
+</table>
+</div>
+<p class="muted">点击科目名称可下钻到明细账；编码按科目层级缩进，父级行为含下级的小计。合计只加一级科目，避免父子重复计算。</p>
+{% else %}
+<p class="empty-note">该区间没有需要列示的科目余额。</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}台账对象余额{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>台账对象余额</h1>
+  <p class="muted">按对象允许的科目用途累计已记账分录；资产净值 = 原值 − 累计折旧，债务按本金和利息分别汇总。</p>
+</div>
+
+<form class="toolbar" method="get" action="{{ url_for('web.object_list') }}">
+  <label>报告日期 <input type="date" name="as_of" value="{{ as_of_text }}" required></label>
+  <button class="btn" type="submit">查询</button>
+</form>
+
+{% if items %}
+<table class="grid">
+  <thead>
+    <tr>
+      <th>对象编号</th>
+      <th>名称</th>
+      <th>类型</th>
+      <th class="num">原值</th>
+      <th class="num">累计折旧</th>
+      <th class="num">资产净值</th>
+      <th class="num">未还本金</th>
+      <th class="num">利息</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="nowrap">{{ item.code }}</td>
+      <td>{{ item.name }}</td>
+      <td class="nowrap">{{ OBJECT_TYPE_LABELS.get(item.object_type, item.object_type) }}</td>
+      <td class="num">{{ item.original_cost_minor|money }}</td>
+      <td class="num">{{ item.accum_depreciation_minor|money }}</td>
+      <td class="num">{{ item.net_amount_minor|money }}</td>
+      <td class="num">{{ item.principal_minor|money }}</td>
+      <td class="num">{{ item.interest_minor|money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">还没有台账对象。对象（资产卡片、借款合同）在服务层建立后，分录通过对象编号关联即可在这里汇总。</p>
+{% endif %}
+{% endblock %}
